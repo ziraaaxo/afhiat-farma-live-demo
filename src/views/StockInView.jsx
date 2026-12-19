@@ -1,0 +1,553 @@
+/**
+ * Pencatatan Stok Masuk: form penerimaan dari supplier (dengan Scan Nota AI) + log penerimaan.
+ * Sesuai design/spec/stok-masuk.md.
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ArrowDownToLine, Calendar, Image as ImageIcon, Plus, RotateCcw } from 'lucide-react';
+import { api } from '../api/client.js';
+import { useGuide } from '../context/GuideContext.jsx';
+import PageLayout from '../components/PageLayout.jsx';
+import StatusDot from '../components/StatusDot.jsx';
+import StockInModal from '../components/StockInModal.jsx';
+import {
+  EmptyState,
+  Field,
+  Modal,
+  Pagination,
+  SearchableSelect,
+  TableActionButtons,
+  Toast,
+} from '../components/ui.jsx';
+
+const LIMIT_PER_HALAMAN = 10;
+const BATAS_DATA_BACKEND = 200; // limit maksimum yang diterima backend
+
+const FORM_EDIT_KOSONG = {
+  id: '',
+  id_produk: '',
+  nama_produk: '',
+  satuan: '',
+  nama_supplier: '',
+  tanggal_pencatatan: '',
+  jumlah_masuk: '',
+  harga_beli: '',
+  tanggal_kedaluwarsa: '',
+};
+
+export default function StockInView() {
+  const guideCtx = useGuide();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [produk, setProduk] = useState([]);
+  const [supplier, setSupplier] = useState([]);
+  const [logSemua, setLogSemua] = useState([]);
+  const [tanggalDari, setTanggalDari] = useState('');
+  const [tanggalSampai, setTanggalSampai] = useState('');
+  const [page, setPage] = useState(1);
+  // Backend (/api/stock/...) hanya mendukung limit (maks. 200) + filter tanggal, tanpa page/meta.
+  // Jadi data diambil sekali sesuai filter, lalu dipotong per halaman di sisi klien.
+  const totalHalaman = Math.max(1, Math.ceil(logSemua.length / LIMIT_PER_HALAMAN));
+  const halamanAktif = Math.min(page, totalHalaman);
+  const log = useMemo(
+    () => logSemua.slice((halamanAktif - 1) * LIMIT_PER_HALAMAN, halamanAktif * LIMIT_PER_HALAMAN),
+    [logSemua, halamanAktif]
+  );
+  const meta = { total: logSemua.length, page: halamanAktif, total_pages: totalHalaman, limit: LIMIT_PER_HALAMAN };
+  const requestLogRef = useRef(0);
+  const [modal, setModal] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [aksi, setAksi] = useState(null);
+  const [formEdit, setFormEdit] = useState(FORM_EDIT_KOSONG);
+  const [formEditError, setFormEditError] = useState('');
+
+  // Log dimuat terpisah dari data referensi (produk/supplier) supaya kegagalan salah satunya
+  // tidak membuat log ikut kosong. requestLogRef mencegah respons lama menimpa respons terbaru.
+  const muatLog = useCallback(async () => {
+    const requestId = requestLogRef.current + 1;
+    requestLogRef.current = requestId;
+    setLoading(true);
+    try {
+      const res = await api.get('/stock/masuk', {
+        limit: BATAS_DATA_BACKEND,
+        start_date: tanggalDari,
+        end_date: tanggalSampai,
+      });
+      if (requestId !== requestLogRef.current) return;
+      setLogSemua(res.data);
+    } catch (err) {
+      if (requestId !== requestLogRef.current) return;
+      setToast({ tone: 'error', message: err.message });
+    } finally {
+      if (requestId === requestLogRef.current) setLoading(false);
+    }
+  }, [tanggalDari, tanggalSampai]);
+
+  const muatReferensi = useCallback(async () => {
+    try {
+      const [resProduk, resSupplier] = await Promise.all([
+        api.get('/products', { limit: 1000 }),
+        api.get('/suppliers'),
+      ]);
+      setProduk(resProduk.data);
+      setSupplier(resSupplier.data);
+    } catch (err) {
+      setToast({ tone: 'error', message: err.message });
+    }
+  }, []);
+
+  useEffect(() => {
+    muatLog();
+  }, [muatLog]);
+
+  useEffect(() => {
+    muatReferensi();
+  }, [muatReferensi]);
+
+  const muat = useCallback(() => {
+    muatLog();
+    muatReferensi();
+  }, [muatLog, muatReferensi]);
+
+  // Setelah mencatat data baru: kembali ke halaman 1 agar entri terbaru langsung terlihat.
+  const muatDariAwal = useCallback(() => {
+    setPage(1);
+    muatLog();
+    muatReferensi();
+  }, [muatLog, muatReferensi]);
+
+  useEffect(() => {
+    if (searchParams.get('panduan') === 'buka') {
+      setModal(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  const tutupModal = useCallback(() => {
+    setModal(false);
+    if (String(guideCtx?.currentStep?.target || '').startsWith('stok-masuk-')) {
+      guideCtx.stopGuide();
+    }
+  }, [guideCtx]);
+
+  const opsiSupplierEdit = useMemo(() => {
+    const opsi = supplier.map((item) => ({
+      value: item.nama_supplier,
+      label: `${item.nama_supplier} (Lead Time: ${item.lead_time_hari} Hari)`,
+    }));
+    if (formEdit.nama_supplier && !opsi.some((o) => o.value === formEdit.nama_supplier)) {
+      opsi.unshift({ value: formEdit.nama_supplier, label: formEdit.nama_supplier });
+    }
+    return opsi;
+  }, [supplier, formEdit.nama_supplier]);
+
+  const bukaEdit = (row) => {
+    setFormEdit({
+      id: row.id,
+      id_produk: row.id_produk,
+      nama_produk: row.nama_produk,
+      satuan: row.satuan,
+      nama_supplier: row.nama_supplier || '',
+      tanggal_pencatatan: row.tanggal_pencatatan || '',
+      jumlah_masuk: String(row.jumlah_masuk ?? ''),
+      harga_beli: String(row.harga_beli ?? row.buy_price ?? 0),
+      tanggal_kedaluwarsa: row.tanggal_kedaluwarsa || '',
+    });
+    setFormEditError('');
+    setAksi('edit');
+  };
+
+  const bukaHapus = (row) => {
+    setFormEdit({
+      ...FORM_EDIT_KOSONG,
+      id: row.id,
+      nama_produk: row.nama_produk,
+      satuan: row.satuan,
+      jumlah_masuk: String(row.jumlah_masuk ?? ''),
+      tanggal_pencatatan: row.tanggal_pencatatan || '',
+    });
+    setAksi('hapus');
+  };
+
+  const simpanEdit = async (event) => {
+    event.preventDefault();
+    setFormEditError('');
+    const jumlah = Number(formEdit.jumlah_masuk);
+    const harga = Number(formEdit.harga_beli || 0);
+    if (!formEdit.nama_supplier) {
+      setFormEditError('Supplier wajib dipilih.');
+      return;
+    }
+    if (!formEdit.tanggal_pencatatan) {
+      setFormEditError('Tanggal pencatatan wajib diisi.');
+      return;
+    }
+    if (!Number.isFinite(jumlah) || jumlah <= 0) {
+      setFormEditError('Jumlah stok masuk harus lebih dari 0.');
+      return;
+    }
+    if (!Number.isFinite(harga) || harga < 0) {
+      setFormEditError('Harga beli harus berupa angka >= 0.');
+      return;
+    }
+    try {
+      await api.put(`/stock/masuk/${formEdit.id}`, {
+        nama_supplier: formEdit.nama_supplier,
+        tanggal_pencatatan: formEdit.tanggal_pencatatan,
+        jumlah_masuk: jumlah,
+        harga_beli: harga,
+        ...(formEdit.tanggal_kedaluwarsa ? { tanggal_kedaluwarsa: formEdit.tanggal_kedaluwarsa } : {}),
+      });
+      setToast({ tone: 'success', message: 'Stok masuk berhasil diperbarui.' });
+      setAksi(null);
+      muat();
+    } catch (err) {
+      setFormEditError(err.message);
+    }
+  };
+
+  const hapus = async () => {
+    try {
+      await api.del(`/stock/masuk/${formEdit.id}`);
+      setToast({ tone: 'success', message: 'Stok masuk berhasil dihapus.' });
+      setAksi(null);
+      muat();
+    } catch (err) {
+      setToast({ tone: 'error', message: err.message });
+    }
+  };
+
+  return (
+    <PageLayout
+      title="Pencatatan Stok Masuk"
+      subtitle="Catat obat masuk dari supplier (manual atau scan nota AI) • Stok bertambah otomatis"
+      actions={
+        <button type="button" onClick={() => setModal(true)} className="btn-primary">
+          <Plus size={16} strokeWidth={1.5} />
+          Catat Stok Masuk
+        </button>
+      }
+    >
+      <div className="md:app-card md:overflow-hidden">
+        <div className="mb-3 flex flex-col gap-3 md:mb-0 md:flex-row md:items-center md:justify-between md:border-b md:border-white/[0.08] md:px-5 md:py-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2 text-h3 font-bold text-ink-main">
+              <ArrowDownToLine size={18} strokeWidth={1.5} className="text-rose-400" />
+              Log Penerimaan Stok Masuk Terbaru
+            </h2>
+            <span className="shrink-0 text-caption text-ink-muted md:hidden">{meta.total} entri</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-white/[0.04] px-2.5 py-1">
+              <Calendar size={14} strokeWidth={1.5} className="shrink-0 text-ink-muted" />
+              <input
+                type="date"
+                aria-label="Filter dari tanggal"
+                value={tanggalDari}
+                max={tanggalSampai || undefined}
+                onChange={(e) => {
+                  setTanggalDari(e.target.value);
+                  setPage(1);
+                }}
+                className="bg-transparent text-caption text-ink-main focus:outline-none"
+              />
+              <span className="text-caption text-ink-muted">s/d</span>
+              <input
+                type="date"
+                aria-label="Filter sampai tanggal"
+                value={tanggalSampai}
+                min={tanggalDari || undefined}
+                onChange={(e) => {
+                  setTanggalSampai(e.target.value);
+                  setPage(1);
+                }}
+                className="bg-transparent text-caption text-ink-main focus:outline-none"
+              />
+            </div>
+            {tanggalDari || tanggalSampai ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setTanggalDari('');
+                  setTanggalSampai('');
+                  setPage(1);
+                }}
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-white/[0.1] bg-white/[0.05] px-2.5 text-caption font-medium text-ink-secondary hover:bg-white/[0.1] hover:text-ink-main"
+              >
+                <RotateCcw size={12} strokeWidth={1.5} />
+                Reset
+              </button>
+            ) : null}
+            <span className="hidden shrink-0 text-caption text-ink-muted md:inline">{meta.total} entri</span>
+          </div>
+        </div>
+        {/* Daftar kartu vertikal khusus mobile (< 768px) */}
+        <div className="space-y-2.5 md:hidden">
+          {loading ? (
+            <p className="py-6 text-center text-body text-ink-muted">Memuat log…</p>
+          ) : log.length === 0 ? (
+            <EmptyState
+              title="Belum ada penerimaan stok"
+              description="Catat stok masuk pertama kali melalui tombol Catat Stok Masuk."
+            />
+          ) : (
+            log.map((row) => (
+              <article
+                key={row.id}
+                className="app-card px-3.5 py-3"
+              >
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="min-w-0 truncate text-body font-semibold text-ink-main">
+                    {row.id_produk} • {row.nama_produk}
+                  </p>
+                  <p className="shrink-0 whitespace-nowrap text-right text-[13px] font-bold text-emerald-400">
+                    +{row.jumlah_masuk} {row.satuan}
+                  </p>
+                </div>
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <p className="min-w-0 truncate text-caption text-ink-muted">
+                    {row.tanggal_pencatatan} • {row.nama_supplier}
+                    {row.tanggal_kedaluwarsa ? ` • ED ${row.tanggal_kedaluwarsa}` : ''}
+                    {row.foto_bukti ? ' • Nota terlampir' : ''}
+                  </p>
+                  <div className="shrink-0">
+                    <TableActionButtons
+                      editLabel={`Edit stok masuk ${row.nama_produk}`}
+                      deleteLabel={`Hapus stok masuk ${row.nama_produk}`}
+                      onEdit={() => bukaEdit(row)}
+                      onDelete={() => bukaHapus(row)}
+                    />
+                  </div>
+                </div>
+              </article>
+            ))
+          )}
+        </div>
+
+        {/* Tabel desktop (>= 768px) — header bersih tanpa kotak keliling */}
+        <div className="hidden md:block">
+          <table className="w-full border-collapse">
+            <thead>
+              <tr className="border-b border-white/[0.08] bg-transparent">
+                <th className="table-head py-3 pl-4 pr-2.5">Tanggal</th>
+                <th className="table-head px-2.5 py-3">Supplier</th>
+                <th className="table-head px-2.5 py-3">IDProduk</th>
+                <th className="table-head px-2.5 py-3">Nama Produk</th>
+                <th className="table-head px-2.5 py-3">Jumlah Masuk</th>
+                <th className="table-head px-2.5 py-3">Kedaluwarsa</th>
+                <th className="table-head px-2.5 py-3">Status</th>
+                <th className="table-head whitespace-nowrap py-3 pl-2.5 pr-4">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan={8} className="px-4 py-8 text-center text-body text-ink-muted">
+                    Memuat log…
+                  </td>
+                </tr>
+              ) : log.length === 0 ? (
+                <tr>
+                  <td colSpan={8}>
+                    <EmptyState
+                      title="Belum ada penerimaan stok"
+                      description="Catat stok masuk pertama kali melalui tombol Catat Stok Masuk."
+                    />
+                  </td>
+                </tr>
+              ) : (
+                log.map((row) => (
+                  <tr key={row.id} className="border-t border-white/[0.06]">
+                    <td className="table-cell px-4">{row.tanggal_pencatatan}</td>
+                    <td className="table-cell px-4">{row.nama_supplier}</td>
+                    <td className="table-cell px-4 text-ink-muted">{row.id_produk}</td>
+                    <td className="table-cell px-4 font-semibold text-ink-main">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>{row.nama_produk}</span>
+                        {row.foto_bukti ? (
+                          <ImageIcon
+                            size={14}
+                            strokeWidth={1.5}
+                            className="shrink-0 text-ink-muted"
+                            aria-label="Foto nota terlampir"
+                          />
+                        ) : null}
+                      </span>
+                    </td>
+                    <td className="table-cell px-4 font-semibold text-emerald-400">
+                      +{row.jumlah_masuk} {row.satuan}
+                    </td>
+                    <td className="table-cell px-4">{row.tanggal_kedaluwarsa || '-'}</td>
+                    <td className="table-cell px-4">
+                      <StatusDot tone="safe" label="Masuk" />
+                    </td>
+                    <td className="table-cell whitespace-nowrap py-2.5 pl-2.5 pr-4">
+                      <TableActionButtons
+                        editLabel={`Edit stok masuk ${row.nama_produk}`}
+                        deleteLabel={`Hapus stok masuk ${row.nama_produk}`}
+                        onEdit={() => bukaEdit(row)}
+                        onDelete={() => bukaHapus(row)}
+                      />
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="border-t border-white/[0.08]">
+          <Pagination
+            page={meta.page}
+            totalPages={meta.total_pages}
+            onChange={setPage}
+            info={`Menampilkan ${log.length ? (meta.page - 1) * meta.limit + 1 : 0}–${
+              (meta.page - 1) * meta.limit + log.length
+            } dari ${meta.total} entri`}
+          />
+        </div>
+      </div>
+
+      <StockInModal
+        open={modal}
+        onClose={tutupModal}
+        products={produk}
+        suppliers={supplier}
+        onSuccess={(count = 1) => {
+          setToast({
+            tone: 'success',
+            message: count > 1 ? `${count} produk stok masuk berhasil dicatat.` : 'Stok masuk berhasil dicatat.',
+          });
+          muatDariAwal();
+        }}
+      />
+
+      <Modal
+        open={aksi === 'edit'}
+        title="Edit Stok Masuk"
+        subtitle="Jumlah tidak boleh kurang dari stok batch yang sudah terpakai."
+        onClose={() => setAksi(null)}
+        footer={
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" className="btn-secondary" onClick={() => setAksi(null)}>
+              Batal
+            </button>
+            <button type="submit" form="form-edit-stok-masuk" className="btn-primary">
+              Simpan Perubahan
+            </button>
+          </div>
+        }
+      >
+        <form
+          id="form-edit-stok-masuk"
+          onSubmit={simpanEdit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
+              e.preventDefault();
+            }
+          }}
+          className="space-y-4"
+          noValidate
+        >
+          <div className="rounded-md border border-white/[0.08] bg-white/[0.04] px-4 py-3">
+            <p className="text-caption text-ink-muted">Produk</p>
+            <p className="mt-1 text-body font-semibold text-ink-main">
+              {formEdit.id_produk} — {formEdit.nama_produk}
+            </p>
+          </div>
+
+          <Field label="Supplier" required>
+            <SearchableSelect
+              value={formEdit.nama_supplier}
+              onChange={(val) => setFormEdit({ ...formEdit, nama_supplier: val })}
+              options={opsiSupplierEdit}
+              placeholder="Pilih supplier"
+              searchPlaceholder="Cari nama supplier…"
+            />
+          </Field>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Tgl Pencatatan / Masuk" required htmlFor="edit-stok-masuk-tanggal">
+              <input
+                id="edit-stok-masuk-tanggal"
+                type="date"
+                value={formEdit.tanggal_pencatatan}
+                onChange={(e) => setFormEdit({ ...formEdit, tanggal_pencatatan: e.target.value })}
+                className="form-input"
+                required
+              />
+            </Field>
+            <Field label="Tgl Kedaluwarsa" htmlFor="edit-stok-masuk-exp">
+              <input
+                id="edit-stok-masuk-exp"
+                type="date"
+                value={formEdit.tanggal_kedaluwarsa}
+                onChange={(e) => setFormEdit({ ...formEdit, tanggal_kedaluwarsa: e.target.value })}
+                className="form-input"
+              />
+            </Field>
+            <Field
+              label="Jumlah Masuk"
+              required
+              htmlFor="edit-stok-masuk-jumlah"
+              hint={formEdit.satuan ? `Satuan: ${formEdit.satuan}` : undefined}
+            >
+              <input
+                id="edit-stok-masuk-jumlah"
+                type="number"
+                min="1"
+                step="1"
+                value={formEdit.jumlah_masuk}
+                onChange={(e) => setFormEdit({ ...formEdit, jumlah_masuk: e.target.value })}
+                className="form-input"
+                required
+              />
+            </Field>
+            <Field label="Harga Beli" htmlFor="edit-stok-masuk-harga" hint="Per satuan, dalam Rp (opsional)">
+              <input
+                id="edit-stok-masuk-harga"
+                type="number"
+                min="0"
+                step="1"
+                value={formEdit.harga_beli}
+                onChange={(e) => setFormEdit({ ...formEdit, harga_beli: e.target.value })}
+                className="form-input"
+              />
+            </Field>
+          </div>
+
+          {formEditError ? (
+            <p role="alert" className="text-body text-rose-400">
+              {formEditError}
+            </p>
+          ) : null}
+        </form>
+      </Modal>
+
+      <Modal
+        open={aksi === 'hapus'}
+        title="Hapus Stok Masuk"
+        subtitle="Tindakan ini tidak dapat dibatalkan."
+        onClose={() => setAksi(null)}
+        footer={
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" className="btn-secondary" onClick={() => setAksi(null)}>
+              Batal
+            </button>
+            <button type="button" onClick={hapus} className="btn-primary">
+              Hapus Stok Masuk
+            </button>
+          </div>
+        }
+      >
+        <p className="text-body text-ink-secondary">
+          Hapus catatan stok masuk <span className="font-semibold text-ink-main">{formEdit.nama_produk}</span> (+
+          {formEdit.jumlah_masuk} {formEdit.satuan}, {formEdit.tanggal_pencatatan})? Stok produk akan berkurang
+          sebesar jumlah tersebut.
+        </p>
+      </Modal>
+
+      <Toast toast={toast} onClose={() => setToast(null)} />
+    </PageLayout>
+  );
+}

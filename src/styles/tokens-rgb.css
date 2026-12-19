@@ -1,0 +1,25 @@
+/**
+ * Kanal RGB pelengkap untuk token warna di `tokens.css`.
+ * Dipakai Tailwind agar modifier opacity (mis. `bg-canvas-surface/[0.72]`, `text-ink-muted/70`)
+ * tetap bekerja pada warna CSS variable.
+ * Nilai kanal sinkron dengan tema Dark Glassmorphism + Aksen Merah Logo.
+ */
+
+:root {
+  --color-canvas-bg-rgb: 11 15 23;
+  --color-canvas-sidebar-rgb: 17 24 39;
+  --color-canvas-surface-rgb: 22 29 44;
+  --color-canvas-subtle-rgb: 34 41 55;
+  --color-text-main-rgb: 248 250 252;
+  --color-text-secondary-rgb: 203 213 225;
+  --color-text-muted-rgb: 148 163 184;
+  --color-border-subtle-rgb: 42 49 65;
+  --color-primary-rgb: 220 38 38;
+  --color-primary-crimson-rgb: 197 25 32;
+  --color-primary-hover-rgb: 153 27 27;
+  --color-primary-subtle-rgb: 51 27 36;
+  --color-primary-foreground-rgb: 255 255 255;
+  --status-dot-safe-rgb: 22 163 74;
+  --status-dot-attention-rgb: 217 119 6;
+  --status-dot-return-rgb: 225 29 72;
+}

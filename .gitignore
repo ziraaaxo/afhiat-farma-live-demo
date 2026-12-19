@@ -1,0 +1,53 @@
+# --- Environment & Secrets ---
+.env
+.env.*
+!.env.example
+*.pem
+
+# --- Node.js / Frontend (Vite + React) & Express ---
+node_modules/
+dist/
+dist-ssr/
+build/
+*.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Vercel ---
+.vercel/
+
+# --- Python (ML / OCR / GenAI / Modal) ---
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ipynb_checkpoints/
+*.egg-info/
+
+# --- GenAI / Vectorstore ---
+genai/vectorstore/
+**/vectorstore/
+*.sqlite3
+
+# --- Logs & File Sementara ---
+*.log
+tmp/
+temp/
+tmp-push-*/
+# Buka komentar di bawah kalau tidak mau foto faktur uji ikut ter-push
+# faktur-test*.jpeg
+# faktur-test*.jpg
+# faktur-test*.png
+
+# --- macOS / Windows / Editor ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo

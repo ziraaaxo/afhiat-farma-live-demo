@@ -1,0 +1,180 @@
+/**
+ * Tokens CSS - Proyek: Apotek Afhiat Farma
+ * Estetika: Minimalis Klinis Medis (Clean Clinical Minimalist)
+ * Identitas Brand: Apotek Afhiat Farma (Logo Palang Detak Jantung Merah Marun & Crimson)
+ * Formula Warna: 60-30-10 (Latar Off-white lembut, Kartu Putih Bersih Seragam, Aksen Tunggal Deep Medical Maroon & Crimson)
+ * DILARANG: Warna-warni pelangi, gradien ungu-pink, pendaran neon, emoji mentah, kotak pastel tebal/warna pink penuh.
+ */
+
+:root {
+  /* ==========================================================================
+     1. Warna Kanvas (60%) - Dark Glassmorphism (Revisi 2026-11-30)
+     ========================================================================== */
+  --color-canvas-bg: #0B0F17;          /* Deep Midnight Slate */
+  --color-canvas-surface: rgba(22, 29, 44, 0.72); /* Kartu Kaca Buram Semi-Transparan */
+  --color-canvas-subtle: rgba(255, 255, 255, 0.05); /* Latar Sekunder Halus */
+
+  /* ==========================================================================
+     2. Warna Struktur & Tipografi (30%) - Kontras Nyaman di Latar Gelap
+     ========================================================================== */
+  --color-text-main: #F8FAFC;          /* Crisp Off-White */
+  --color-text-secondary: #CBD5E1;     /* Light Slate */
+  --color-text-muted: #94A3B8;         /* Muted Slate */
+  --color-border-subtle: rgba(255, 255, 255, 0.09); /* Garis Tepi Halus Kaca */
+  --color-border-focus: #DC2626;       /* Fokus Input Crimson */
+
+  /* ==========================================================================
+     3. Warna Aksen Tunggal (10%) - Merah Crimson Cerah (Selaras Logo)
+     ========================================================================== */
+  --color-primary: #DC2626;            /* Crimson Bright Red */
+  --color-primary-crimson: #C51920;    /* Crimson Scarlet Red */
+  --color-primary-hover: #991B1B;      /* Deep Crimson Hover */
+  --color-primary-subtle: rgba(220, 38, 38, 0.14); /* Sorotan Merah Lembut */
+  --color-primary-subtle-border: rgba(248, 113, 113, 0.35);
+  --color-primary-foreground: #FFFFFF;
+
+  /* ==========================================================================
+     4. Palet Garis Aksen Kiri Tipis 4px & Titik Status 6px (Anti-Warna Latar Penuh)
+     ========================================================================== */
+  --status-dot-size: 6px;
+  --status-accent-border-width: 4px;
+
+  /* Status: Aman */
+  --status-dot-safe: #16A34A;
+  --status-border-safe: #E2E8F0;
+  --status-text-safe: #64748B;
+
+  /* Status: Perlu Dipantau (Kedaluwarsa 1-3 Bulan / < 90 Hari - Garis Kiri Amber) */
+  --status-dot-attention: #D97706;
+  --status-border-attention: #D97706;
+  --status-text-attention: #64748B;
+
+  /* Status: Segera Retur (Kedaluwarsa < 30 Hari - Garis Kiri Crimson/Rose) */
+  --status-dot-return: #E11D48;
+  --status-border-return: #E11D48;
+  --status-text-return: #64748B;
+
+  /* ==========================================================================
+     5. Komponen Navigasi & Elemen UI
+     ========================================================================== */
+  --pill-tag-height: 36px;
+  --pill-tag-radius: 18px;
+  --pill-tag-padding-x: 16px;
+
+  --btn-height-sm: 36px;
+  --btn-height-md: 40px;
+  --btn-height-lg: 48px;
+  --btn-padding-x: 16px;
+
+  /* Lebar Tombol Kasir Seragam 140px */
+  --btn-cashier-width: 140px;
+
+  /* Sistem Sub-Navigasi 3 Tab Panel Admin */
+  --admin-tab-height: 40px;
+  --admin-tab-radius: 8px;
+  --admin-tab-gap: 8px;
+
+  /* Sidebar Notch & Mobile Dock Active State */
+  --nav-active-bubble-bg: #C51920;     /* Lingkaran Menu Aktif Crimson Red */
+  --nav-active-bubble-fg: #FFFFFF;     /* Ikon Menu Aktif Putih */
+  --nav-inactive-fg: #78716C;          /* Ikon Menu Inaktif Warm Stone */
+
+  /* Kasir Mobile Alur 2-Langkah: Floating Action Bar */
+  --mobile-fab-height: 60px;
+  --mobile-sheet-backdrop: rgba(15, 23, 42, 0.5);
+
+  /* Komponen Halaman Login Universal */
+  --login-card-width-desktop: 440px;
+  --login-card-radius: 16px;
+
+  /* ==========================================================================
+     6. Pengaturan Struk & Ukuran Printer Thermal Fleksibel
+     ========================================================================== */
+  --printer-width-58mm: 384px;  /* Kompak 58mm */
+  --printer-width-80mm: 480px;  /* Standar Lebar 80mm */
+  --printer-width-custom-min: 40mm;
+  --printer-width-custom-max: 120mm;
+  --checkbox-accent: #C51920;
+  --modal-max-width: 420px;
+  --modal-backdrop: rgba(15, 23, 42, 0.45);
+  --modal-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.1), 0 8px 10px -6px rgba(15, 23, 42, 0.1);
+
+  /* ==========================================================================
+     7. Tipografi (Google Fonts) Sesuai Acuan Logo
+     ========================================================================== */
+  --font-family-brand: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-family-heading: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-family-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-features-tabular: "tnum" 1, "cv05" 1;
+
+  /* Karakter Tipografi Brand Sesuai Logo Foto Kedua:
+     - "APOTEK": Upper-case, tracking +0.12em (wide), SemiBold/Bold, warna Crimson #C51920
+     - "AFHIAT FARMA": Upper-case, tracking +0.06em, ExtraBold/Bold, warna Deep Maroon #800008
+  */
+  --brand-text-apotek-color: #C51920;
+  --brand-text-apotek-weight: 700;
+  --brand-text-apotek-tracking: 0.12em;
+
+  --brand-text-farma-color: #800008;
+  --brand-text-farma-weight: 800;
+  --brand-text-farma-tracking: 0.05em;
+
+  /* Skala Ukuran Tipografi */
+  --font-size-h1: 1.75rem;     /* 28px - Judul Layar Kasir/Dashboard */
+  --line-height-h1: 2.25rem;   /* 36px */
+  --font-size-h2: 1.375rem;    /* 22px - Judul Seksi */
+  --line-height-h2: 1.75rem;   /* 28px */
+  --font-size-h3: 1rem;        /* 16px - Judul Kartu Obat */
+  --line-height-h3: 1.5rem;    /* 24px */
+  --font-size-body: 0.875rem;  /* 14px - Teks Isi */
+  --line-height-body: 1.25rem; /* 20px */
+  --font-size-caption: 0.75rem;/* 12px - Label / Badge */
+  --line-height-caption: 1rem; /* 16px */
+
+  /* Bobot Tipografi */
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --font-weight-extrabold: 800;
+
+  /* ==========================================================================
+     8. Sudut Serasi (Border Radius Harmony)
+     ========================================================================== */
+  --radius-sm: 6px;   /* Tag / Badge */
+  --radius-md: 8px;   /* Input, Tombol */
+  --radius-lg: 12px;  /* Kartu Obat, Panel Kasir, Wadah Metrik */
+  --radius-xl: 16px;  /* Modal / Dialog */
+  --radius-pill: 9999px; /* Pill Tags */
+
+  /* ==========================================================================
+     9. Spasi & Tata Letak Bernapas (Whitespace Kelipatan 4)
+     ========================================================================== */
+  --navbar-height: 68px;
+  --container-max-width: 1280px;
+
+  --spacing-1: 4px;
+  --spacing-2: 8px;
+  --spacing-3: 12px;
+  --spacing-4: 16px;
+  --spacing-5: 20px;
+  --spacing-6: 24px;
+  --spacing-8: 32px;
+  --spacing-10: 40px;
+  --spacing-14: 56px; /* Jarak vertikal minimum antar-seksi */
+  --spacing-16: 64px; /* Jarak vertikal standar antar-seksi */
+  --spacing-18: 72px; /* Jarak vertikal maksimum antar-seksi */
+
+  /* ==========================================================================
+     10. Bayangan Halus Alami (Natural Subtle Shadows)
+     ========================================================================== */
+  --shadow-subtle: 0 1px 3px 0 rgba(15, 23, 42, 0.04), 0 1px 2px -1px rgba(15, 23, 42, 0.04);
+  --shadow-card: 0 4px 6px -1px rgba(15, 23, 42, 0.03), 0 2px 4px -2px rgba(15, 23, 42, 0.03);
+  --shadow-hover: 0 10px 15px -3px rgba(15, 23, 42, 0.05), 0 4px 6px -4px rgba(15, 23, 42, 0.03);
+
+  /* ==========================================================================
+     11. Transisi
+     ========================================================================== */
+  --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-normal: 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
