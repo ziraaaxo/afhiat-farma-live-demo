@@ -3,12 +3,12 @@
  * Sesuai design/spec/riwayat.md.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, Download, Search } from 'lucide-react';
 import { api } from '../api/client.js';
 import PageLayout from '../components/PageLayout.jsx';
 import StatusDot from '../components/StatusDot.jsx';
-import { EmptyState, Pagination, Toast } from '../components/ui.jsx';
+import { EmptyState, InfiniteScrollSentinel, QuickSearchDock, Toast } from '../components/ui.jsx';
 
 const JENIS_LABEL = {
   penjualan: 'Penjualan',
@@ -18,18 +18,22 @@ const JENIS_LABEL = {
 
 export default function StockHistoryView() {
   const [rows, setRows] = useState([]);
-  const [meta, setMeta] = useState({ total: 0, page: 1, total_pages: 1, limit: 20 });
+  const [meta, setMeta] = useState({ total: 0, page: 1, total_pages: 1, limit: 30 });
   const [rekap, setRekap] = useState([]);
   const [jenis, setJenis] = useState('');
   const [q, setQ] = useState('');
-  const [page, setPage] = useState(1);
   const [toast, setToast] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [dockOpen, setDockOpen] = useState(false);
+  const loadingMoreRef = useRef(false);
+  const topFilterRef = useRef(null);
+  const BATCH_SIZE = 30;
 
   const muat = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.get('/history', { jenis, q, page, limit: 20 });
+      const res = await api.get('/history', { jenis, q, page: 1, limit: BATCH_SIZE });
       setRows(res.data);
       setMeta(res.meta);
       setRekap(res.rekap);
@@ -38,7 +42,23 @@ export default function StockHistoryView() {
     } finally {
       setLoading(false);
     }
-  }, [jenis, q, page]);
+  }, [jenis, q]);
+
+  const muatLebihBanyak = useCallback(async () => {
+    if (loadingMoreRef.current || loading || meta.page >= meta.total_pages) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    try {
+      const res = await api.get('/history', { jenis, q, page: meta.page + 1, limit: BATCH_SIZE });
+      setRows((prev) => [...prev, ...res.data]);
+      setMeta(res.meta);
+    } catch (err) {
+      setToast({ tone: 'error', message: err.message });
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+    }
+  }, [jenis, q, loading, meta.page, meta.total_pages]);
 
   useEffect(() => {
     muat();
@@ -78,6 +98,7 @@ export default function StockHistoryView() {
     <PageLayout
       title="Riwayat Stok & Penjualan"
       subtitle="Log gabungan transaksi penjualan, stok masuk, dan stok keluar"
+      hideMobileBackToTop
       actions={
         <button type="button" onClick={unduhCsv} className="btn-secondary">
           <Download size={16} strokeWidth={1.5} />
@@ -85,49 +106,70 @@ export default function StockHistoryView() {
         </button>
       }
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full sm:flex-1">
-          <Search
-            size={16}
-            strokeWidth={1.5}
-            aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
-          />
-          <input
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Cari kode TRX atau nama obat…"
-            aria-label="Cari riwayat"
-            className="form-input h-11 pl-9"
-          />
-        </div>
-        <div className="relative w-full sm:w-[240px] sm:shrink-0">
-          <select
-            value={jenis}
-            onChange={(e) => {
-              setJenis(e.target.value);
-              setPage(1);
-            }}
-            aria-label="Filter jenis riwayat"
-            className="form-select h-11 appearance-none pr-9 font-medium"
-          >
-            {opsi.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          <ChevronDown
-            size={16}
-            strokeWidth={1.5}
-            aria-hidden="true"
-            className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted"
-          />
+      <div
+        ref={topFilterRef}
+        className={`rounded-2xl border border-white/[0.11] bg-[#0F172A] p-2.5 shadow-card sm:sticky sm:top-2 sm:z-20 ${
+          dockOpen ? 'hidden sm:block' : ''
+        }`}
+      >
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative w-full sm:flex-1">
+            <Search
+              size={16}
+              strokeWidth={1.5}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
+            />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Cari kode TRX atau nama obat…"
+              aria-label="Cari riwayat"
+              className="form-input h-11 pl-9"
+            />
+          </div>
+          <div className="relative w-full sm:w-[240px] sm:shrink-0">
+            <select
+              value={jenis}
+              onChange={(e) => setJenis(e.target.value)}
+              aria-label="Filter jenis riwayat"
+              className="form-select h-11 appearance-none pr-9 font-medium"
+            >
+              {opsi.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              size={16}
+              strokeWidth={1.5}
+              aria-hidden="true"
+              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted"
+            />
+          </div>
         </div>
       </div>
+      {!loading && meta.total > 0 ? (
+        <p className="mt-2.5 px-1 text-caption text-ink-muted tabular-nums">
+          Menampilkan <strong className="font-semibold text-ink-secondary">{rows.length}</strong> dari{' '}
+          <strong className="font-semibold text-ink-secondary">{meta.total}</strong> aktivitas
+        </p>
+      ) : null}
+
+      <QuickSearchDock
+        anchorRef={topFilterRef}
+        open={dockOpen}
+        onOpenChange={setDockOpen}
+        query={q}
+        onQueryChange={setQ}
+        placeholder="Cari kode TRX atau nama obat…"
+        filterValue={jenis}
+        onFilterChange={setJenis}
+        filterOptions={opsi}
+        filterLabel="Filter jenis riwayat"
+        buttonLabel="Cari Riwayat"
+      />
 
       <div className="mt-4 md:mt-5 md:app-card md:overflow-hidden" data-guide-target="riwayat-tabel">
         {/* Daftar kartu vertikal khusus mobile (< 768px) */}
@@ -140,10 +182,11 @@ export default function StockHistoryView() {
               description="Ubah filter jenis atau kata kunci pencarian."
             />
           ) : (
-            rows.map((row) => (
+            rows.map((row, idx) => (
               <article
-                key={`${row.jenis}-${row.referensi}-${row.created_at}`}
+                key={`${row.jenis}-${row.referensi}-${row.id_produk || row.nama_produk || idx}-${row.created_at}-${idx}`}
                 className="app-card px-3.5 py-3"
+                style={{ contentVisibility: 'auto', containIntrinsicSize: '76px' }}
               >
                 <div className="flex items-baseline justify-between gap-2">
                   <p className="min-w-0 truncate text-body font-semibold text-ink-main">
@@ -200,8 +243,12 @@ export default function StockHistoryView() {
                   </td>
                 </tr>
               ) : (
-                rows.map((row) => (
-                  <tr key={`${row.jenis}-${row.referensi}-${row.created_at}`} className="border-t border-white/[0.06]">
+                rows.map((row, idx) => (
+                  <tr
+                    key={`${row.jenis}-${row.referensi}-${row.id_produk || row.nama_produk || idx}-${row.created_at}-${idx}`}
+                    className="border-t border-white/[0.06]"
+                    style={{ contentVisibility: 'auto', containIntrinsicSize: '48px' }}
+                  >
                     <td className="table-cell px-4">{row.tanggal}</td>
                     <td className="table-cell px-4">
                       <StatusDot
@@ -232,16 +279,14 @@ export default function StockHistoryView() {
             </tbody>
           </table>
         </div>
-        <div className="border-t border-white/[0.08]">
-          <Pagination
-            page={meta.page}
-            totalPages={meta.total_pages}
-            onChange={setPage}
-            info={`Menampilkan ${rows.length ? (meta.page - 1) * meta.limit + 1 : 0}–${
-              (meta.page - 1) * meta.limit + rows.length
-            } dari ${meta.total} aktivitas`}
-          />
-        </div>
+        <InfiniteScrollSentinel
+          hasMore={meta.page < meta.total_pages}
+          loadingMore={loadingMore}
+          onLoadMore={muatLebihBanyak}
+          total={meta.total}
+          shownCount={rows.length}
+          itemLabel="aktivitas"
+        />
       </div>
 
       <Toast toast={toast} onClose={() => setToast(null)} />

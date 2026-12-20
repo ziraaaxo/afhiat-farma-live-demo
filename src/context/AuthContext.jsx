@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, setAuthToken } from '../api/client.js';
+import { api, prefetchAppData, setAuthToken } from '../api/client.js';
 
 const AuthContext = createContext(null);
 
@@ -30,6 +30,7 @@ export function AuthProvider({ children }) {
       .get('/auth/me')
       .then((res) => {
         setUser(res.user);
+        prefetchAppData();
       })
       .catch(() => {
         setAuthToken(null);
@@ -46,6 +47,7 @@ export function AuthProvider({ children }) {
       JSON.stringify({ token: res.token, user: res.user })
     );
     setUser(res.user);
+    prefetchAppData();
     return res.user;
   }, []);
 

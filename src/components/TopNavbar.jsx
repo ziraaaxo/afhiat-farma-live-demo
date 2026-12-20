@@ -29,7 +29,7 @@ export default function TopNavbar({ user, onLogout }) {
         type="button"
         onClick={onLogout}
         aria-label="Keluar"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.11] bg-canvas-surface/[0.55] text-ink-secondary backdrop-blur-md transition-colors duration-fast hover:text-ink-main"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.11] bg-canvas-surface/[0.86] text-ink-secondary transition-colors duration-fast hover:text-ink-main"
       >
         <LogOut size={18} strokeWidth={1.5} />
       </button>

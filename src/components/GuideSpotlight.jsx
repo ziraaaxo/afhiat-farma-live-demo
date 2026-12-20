@@ -356,7 +356,7 @@ export default function GuideSpotlight() {
       <aside
         aria-label="Panduan Interaktif"
         style={cardStyle}
-        className="fixed z-[60] rounded-2xl border border-white/[0.15] bg-[#161D2C]/95 p-4 text-ink-main shadow-hover backdrop-blur-xl transition-all duration-fast"
+        className="fixed z-[60] rounded-2xl border border-white/[0.15] bg-[#161D2C]/96 p-4 text-ink-main shadow-hover backdrop-blur-sm transition-all duration-fast"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2">

@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowUpFromLine, Calendar, Plus, RotateCcw } from 'lucide-react';
+import { ArrowUpFromLine, Plus, RotateCcw } from 'lucide-react';
 import { api } from '../api/client.js';
 import { useGuide } from '../context/GuideContext.jsx';
 import PageLayout from '../components/PageLayout.jsx';
@@ -13,15 +13,15 @@ import StatusDot from '../components/StatusDot.jsx';
 import {
   EmptyState,
   Field,
+  InfiniteScrollSentinel,
   Modal,
-  Pagination,
   SearchableSelect,
   SegmentedControl,
   TableActionButtons,
   Toast,
 } from '../components/ui.jsx';
 
-const LIMIT_PER_HALAMAN = 10;
+const BATCH_SIZE = 30;
 const BATAS_DATA_BACKEND = 200; // limit maksimum yang diterima backend
 
 const ALASAN = [
@@ -89,16 +89,11 @@ export default function StockOutView() {
   const [formError, setFormError] = useState('');
   const [toast, setToast] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(1);
+  const [visibleCount, setVisibleCount] = useState(BATCH_SIZE);
   // Backend (/api/stock/...) hanya mendukung limit (maks. 200) + filter tanggal, tanpa page/meta.
-  // Jadi data diambil sekali sesuai filter, lalu dipotong per halaman di sisi klien.
-  const totalHalaman = Math.max(1, Math.ceil(logSemua.length / LIMIT_PER_HALAMAN));
-  const halamanAktif = Math.min(page, totalHalaman);
-  const log = useMemo(
-    () => logSemua.slice((halamanAktif - 1) * LIMIT_PER_HALAMAN, halamanAktif * LIMIT_PER_HALAMAN),
-    [logSemua, halamanAktif]
-  );
-  const meta = { total: logSemua.length, page: halamanAktif, total_pages: totalHalaman, limit: LIMIT_PER_HALAMAN };
+  // Jadi data diambil sekali sesuai filter, lalu ditampilkan bertahap saat di-scroll.
+  const log = useMemo(() => logSemua.slice(0, visibleCount), [logSemua, visibleCount]);
+  const meta = { total: logSemua.length };
   const requestLogRef = useRef(0);
   const [aksi, setAksi] = useState(null);
   const [formEdit, setFormEdit] = useState(FORM_EDIT_KOSONG);
@@ -143,9 +138,9 @@ export default function StockOutView() {
     muatProduk();
   }, [muatProduk]);
 
-  // Setelah mencatat data baru: kembali ke halaman 1 agar entri terbaru langsung terlihat.
+  // Setelah mencatat data baru: reset tampilan ke batch awal agar entri terbaru langsung terlihat.
   const muatDariAwal = useCallback(() => {
-    setPage(1);
+    setVisibleCount(BATCH_SIZE);
     muatLog();
     muatProduk();
   }, [muatLog, muatProduk]);
@@ -346,50 +341,56 @@ export default function StockOutView() {
 
   return (
     <PageLayout
-      title="Pencatatan Stok Keluar"
+      title="Stok Keluar"
       subtitle="Pengeluaran barang dengan alasan penjualan, kedaluwarsa, rusak, atau penyesuaian"
       actions={
         <button type="button" onClick={() => setModal(true)} className="btn-primary">
           <Plus size={16} strokeWidth={1.5} />
-          Catat Stok Keluar
+          Catat Pengeluaran
         </button>
       }
     >
       <div className="md:app-card md:overflow-hidden">
-        <div className="mb-3 flex flex-col gap-3 md:mb-0 md:flex-row md:items-center md:justify-between md:border-b md:border-white/[0.08] md:px-5 md:py-3.5">
+        <div className="mb-3 rounded-[20px] border border-white/[0.11] bg-canvas-surface/[0.86] p-4 shadow-card md:mb-0 md:flex md:flex-row md:items-center md:justify-between md:rounded-none md:border-0 md:border-b md:border-white/[0.08] md:bg-transparent md:px-5 md:py-3.5 md:shadow-none">
           <div className="flex items-center justify-between gap-3">
             <h2 className="flex items-center gap-2 text-h3 font-bold text-ink-main">
-              <ArrowUpFromLine size={18} strokeWidth={1.5} className="text-rose-400" />
-              Log Pengeluaran Stok Keluar Terbaru
+              <ArrowUpFromLine size={18} strokeWidth={1.5} className="shrink-0 text-rose-400" />
+              Riwayat Pengeluaran
             </h2>
-            <span className="shrink-0 text-caption text-ink-muted md:hidden">{meta.total} entri</span>
+            <span className="shrink-0 rounded-full border border-white/[0.1] bg-white/[0.05] px-2.5 py-0.5 text-caption font-medium text-ink-secondary tabular-nums md:hidden">
+              {meta.total} entri
+            </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-white/[0.04] px-2.5 py-1">
-              <Calendar size={14} strokeWidth={1.5} className="shrink-0 text-ink-muted" />
-              <input
-                type="date"
-                aria-label="Filter dari tanggal"
-                value={tanggalDari}
-                max={tanggalSampai || undefined}
-                onChange={(e) => {
-                  setTanggalDari(e.target.value);
-                  setPage(1);
-                }}
-                className="bg-transparent text-caption text-ink-main focus:outline-none"
-              />
-              <span className="text-caption text-ink-muted">s/d</span>
-              <input
-                type="date"
-                aria-label="Filter sampai tanggal"
-                value={tanggalSampai}
-                min={tanggalDari || undefined}
-                onChange={(e) => {
-                  setTanggalSampai(e.target.value);
-                  setPage(1);
-                }}
-                className="bg-transparent text-caption text-ink-main focus:outline-none"
-              />
+          <div className="mt-3 flex flex-wrap items-center gap-2 md:mt-0">
+            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
+              <label className="flex min-w-0 flex-col gap-0.5 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1.5 text-caption sm:flex-row sm:items-center sm:gap-1.5">
+                <span className="shrink-0 text-[11px] font-medium text-ink-muted sm:text-caption sm:font-normal">Dari</span>
+                <input
+                  type="date"
+                  aria-label="Filter dari tanggal"
+                  value={tanggalDari}
+                  max={tanggalSampai || undefined}
+                  onChange={(e) => {
+                    setTanggalDari(e.target.value);
+                    setVisibleCount(BATCH_SIZE);
+                  }}
+                  className="w-full min-w-0 bg-transparent text-caption text-ink-main focus:outline-none sm:w-auto sm:flex-1"
+                />
+              </label>
+              <label className="flex min-w-0 flex-col gap-0.5 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1.5 text-caption sm:flex-row sm:items-center sm:gap-1.5">
+                <span className="shrink-0 text-[11px] font-medium text-ink-muted sm:text-caption sm:font-normal">Sampai</span>
+                <input
+                  type="date"
+                  aria-label="Filter sampai tanggal"
+                  value={tanggalSampai}
+                  min={tanggalDari || undefined}
+                  onChange={(e) => {
+                    setTanggalSampai(e.target.value);
+                    setVisibleCount(BATCH_SIZE);
+                  }}
+                  className="w-full min-w-0 bg-transparent text-caption text-ink-main focus:outline-none sm:w-auto sm:flex-1"
+                />
+              </label>
             </div>
             {tanggalDari || tanggalSampai ? (
               <button
@@ -397,7 +398,7 @@ export default function StockOutView() {
                 onClick={() => {
                   setTanggalDari('');
                   setTanggalSampai('');
-                  setPage(1);
+                  setVisibleCount(BATCH_SIZE);
                 }}
                 className="inline-flex h-8 items-center gap-1 rounded-md border border-white/[0.1] bg-white/[0.05] px-2.5 text-caption font-medium text-ink-secondary hover:bg-white/[0.1] hover:text-ink-main"
               >
@@ -415,13 +416,14 @@ export default function StockOutView() {
           ) : log.length === 0 ? (
             <EmptyState
               title="Belum ada pengeluaran stok"
-              description="Catat stok keluar pertama kali melalui tombol Catat Stok Keluar."
+              description="Catat stok keluar pertama kali melalui tombol Catat Pengeluaran."
             />
           ) : (
             log.map((row) => (
               <article
                 key={row.id}
                 className="app-card px-3.5 py-3"
+                style={{ contentVisibility: 'auto', containIntrinsicSize: '76px' }}
               >
                 <div className="flex items-baseline justify-between gap-2">
                   <p className="min-w-0 truncate text-body font-semibold text-ink-main">
@@ -476,13 +478,17 @@ export default function StockOutView() {
                   <td colSpan={8}>
                     <EmptyState
                       title="Belum ada pengeluaran stok"
-                      description="Catat stok keluar pertama kali melalui tombol Catat Stok Keluar."
+                      description="Catat stok keluar pertama kali melalui tombol Catat Pengeluaran."
                     />
                   </td>
                 </tr>
               ) : (
                 log.map((row) => (
-                  <tr key={row.id} className="border-t border-white/[0.06]">
+                  <tr
+                    key={row.id}
+                    className="border-t border-white/[0.06]"
+                    style={{ contentVisibility: 'auto', containIntrinsicSize: '48px' }}
+                  >
                     <td className="table-cell px-4">{row.tanggal_pencatatan}</td>
                     <td className="table-cell px-4 text-ink-muted">{row.id_produk}</td>
                     <td className="table-cell px-4 font-semibold text-ink-main">{row.nama_produk}</td>
@@ -511,16 +517,13 @@ export default function StockOutView() {
             </tbody>
           </table>
         </div>
-        <div className="border-t border-white/[0.08]">
-          <Pagination
-            page={meta.page}
-            totalPages={meta.total_pages}
-            onChange={setPage}
-            info={`Menampilkan ${log.length ? (meta.page - 1) * meta.limit + 1 : 0}–${
-              (meta.page - 1) * meta.limit + log.length
-            } dari ${meta.total} entri`}
-          />
-        </div>
+        <InfiniteScrollSentinel
+          hasMore={log.length < meta.total}
+          onLoadMore={() => setVisibleCount((prev) => prev + BATCH_SIZE)}
+          total={meta.total}
+          shownCount={log.length}
+          itemLabel="entri"
+        />
       </div>
 
       <Modal

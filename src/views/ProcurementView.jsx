@@ -81,7 +81,7 @@ export default function ProcurementView() {
         </button>
       }
     >
-      <div className="rounded-[20px] border border-white/[0.11] bg-canvas-surface/[0.55] shadow-card backdrop-blur-md">
+      <div className="rounded-[20px] border border-white/[0.11] bg-canvas-surface/[0.86] shadow-card">
         <div className="grid grid-cols-3 divide-x divide-white/[0.08]">
           <div className="px-2.5 py-3 sm:px-5 sm:py-4">
             <p className="text-[11px] leading-tight text-ink-muted sm:text-caption">Perlu Dipesan</p>
@@ -117,7 +117,7 @@ export default function ProcurementView() {
       </div>
 
       {rows.some((r) => (r.rekomendasi_beli || 0) > 0) ? (
-        <section className="mt-4 rounded-[20px] border border-white/[0.11] bg-canvas-surface/[0.55] p-4 shadow-card backdrop-blur-md sm:p-5">
+        <section className="mt-4 rounded-[20px] border border-white/[0.11] bg-canvas-surface/[0.86] p-4 shadow-card sm:p-5">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-h3 font-bold text-ink-main">Perbandingan Stok Kini vs Saran Order</h2>
@@ -138,30 +138,38 @@ export default function ProcurementView() {
           </div>
 
           {(() => {
-            const chartRows = rows.filter((r) => (r.rekomendasi_beli || 0) > 0).slice(0, 6);
+            const deskRows = rows.filter((r) => (r.rekomendasi_beli || 0) > 0).slice(0, 6);
+            const mobRows = deskRows.slice(0, 4);
             const rawMax = Math.max(
-              ...chartRows.map((r) => Math.max(Number(r.stok_saat_ini || 0), Number(r.rekomendasi_beli || 0))),
+              ...deskRows.map((r) => Math.max(Number(r.stok_saat_ini || 0), Number(r.rekomendasi_beli || 0))),
               4
             );
             const step = rawMax <= 8 ? 2 : Math.ceil(rawMax / 4 / 5) * 5;
             const yMax = Math.max(step * 4, rawMax);
             const yTicks = [0, 1, 2, 3, 4].map((i) => i * step);
 
-            const w = 760;
-            const h = 228;
-            const padLeft = 38;
-            const padRight = 18;
-            const padTop = 36;
-            const padBottom = 42;
-            const plotW = w - padLeft - padRight;
-            const plotBottom = h - padBottom;
-            const plotH = plotBottom - padTop;
-            const groupW = plotW / chartRows.length;
-            const barW = Math.min(24, groupW * 0.24);
-            const barGap = 6;
+            const renderComparisonSvg = ({
+              data,
+              w,
+              h,
+              padLeft,
+              padRight,
+              padTop,
+              padBottom,
+              maxBarW,
+              barGap,
+              axisFontSize,
+              valFontSize,
+              labelFontSize,
+              subFontSize,
+            }) => {
+              const plotW = w - padLeft - padRight;
+              const plotBottom = h - padBottom;
+              const plotH = plotBottom - padTop;
+              const groupW = plotW / Math.max(data.length, 1);
+              const barW = Math.min(maxBarW, groupW * 0.28);
 
-            return (
-              <div className="mt-3 w-full">
+              return (
                 <svg
                   viewBox={`0 0 ${w} ${h}`}
                   className="h-auto w-full select-none overflow-visible"
@@ -177,7 +185,7 @@ export default function ProcurementView() {
                           y1={ty}
                           x2={w - padRight}
                           y2={ty}
-                          stroke="rgba(255, 255, 255, 0.07)"
+                          stroke="rgba(255, 255, 255, 0.08)"
                           strokeWidth="1"
                         />
                         <text
@@ -185,7 +193,7 @@ export default function ProcurementView() {
                           y={ty + 4}
                           textAnchor="end"
                           fill="#94A3B8"
-                          fontSize="11"
+                          fontSize={axisFontSize}
                           style={{ fontVariantNumeric: 'tabular-nums' }}
                         >
                           {tick}
@@ -194,7 +202,7 @@ export default function ProcurementView() {
                     );
                   })}
 
-                  {chartRows.map((row, idx) => {
+                  {data.map((row, idx) => {
                     const stokVal = Number(row.stok_saat_ini || 0);
                     const orderVal = Number(row.rekomendasi_beli || 0);
                     const stokH = Math.max(4, (stokVal / yMax) * plotH);
@@ -218,7 +226,7 @@ export default function ProcurementView() {
                           height={stokH}
                           rx="4"
                           fill="#F59E0B"
-                          fillOpacity="0.9"
+                          fillOpacity="0.92"
                           className="transition-opacity duration-150 group-hover:fill-opacity-100"
                         />
                         <text
@@ -226,7 +234,7 @@ export default function ProcurementView() {
                           y={yStok - 6}
                           textAnchor="middle"
                           fill="#FCD34D"
-                          fontSize="11"
+                          fontSize={valFontSize}
                           fontWeight="600"
                           style={{ fontVariantNumeric: 'tabular-nums' }}
                         >
@@ -248,7 +256,7 @@ export default function ProcurementView() {
                           y={yOrder - 6}
                           textAnchor="middle"
                           fill="#7DD3FC"
-                          fontSize="11"
+                          fontSize={valFontSize}
                           fontWeight="700"
                           style={{ fontVariantNumeric: 'tabular-nums' }}
                         >
@@ -260,17 +268,17 @@ export default function ProcurementView() {
                           y={plotBottom + 18}
                           textAnchor="middle"
                           fill="#CBD5E1"
-                          fontSize="11.5"
+                          fontSize={labelFontSize}
                           fontWeight="500"
                         >
                           {shortName}
                         </text>
                         <text
                           x={cx}
-                          y={plotBottom + 32}
+                          y={plotBottom + 33}
                           textAnchor="middle"
-                          fill="#64748B"
-                          fontSize="10"
+                          fill="#94A3B8"
+                          fontSize={subFontSize}
                         >
                           {row.satuan}
                         </text>
@@ -278,6 +286,48 @@ export default function ProcurementView() {
                     );
                   })}
                 </svg>
+              );
+            };
+
+            return (
+              <div className="mt-3 w-full">
+                {/* Grafik proporsional untuk mobile (< 640px), maks 4 produk agar besar & pas tanpa geser */}
+                <div className="sm:hidden">
+                  {renderComparisonSvg({
+                    data: mobRows,
+                    w: 340,
+                    h: 225,
+                    padLeft: 28,
+                    padRight: 8,
+                    padTop: 30,
+                    padBottom: 44,
+                    maxBarW: 20,
+                    barGap: 5,
+                    axisFontSize: 11,
+                    valFontSize: 11.5,
+                    labelFontSize: 11,
+                    subFontSize: 10,
+                  })}
+                </div>
+
+                {/* Grafik penuh untuk tablet & desktop (>= 640px) */}
+                <div className="hidden sm:block">
+                  {renderComparisonSvg({
+                    data: deskRows,
+                    w: 760,
+                    h: 240,
+                    padLeft: 38,
+                    padRight: 18,
+                    padTop: 36,
+                    padBottom: 44,
+                    maxBarW: 24,
+                    barGap: 6,
+                    axisFontSize: 12,
+                    valFontSize: 12,
+                    labelFontSize: 12.5,
+                    subFontSize: 11,
+                  })}
+                </div>
               </div>
             );
           })()}

@@ -14,10 +14,6 @@
   body {
     margin: 0;
     background-color: var(--color-canvas-bg);
-    background-image:
-      radial-gradient(circle at 24% 18%, rgba(220, 38, 38, 0.06), transparent 42%),
-      radial-gradient(circle at 82% 78%, rgba(13, 148, 136, 0.05), transparent 45%);
-    background-attachment: fixed;
     color: var(--color-text-main);
     font-family: var(--font-family-body);
     font-size: var(--font-size-body);
@@ -66,7 +62,7 @@
 
 @layer components {
   .app-card {
-    @apply rounded-[16px] border border-white/[0.11] bg-canvas-surface/[0.55] shadow-card backdrop-blur-md;
+    @apply rounded-[16px] border border-white/[0.11] bg-canvas-surface/[0.86] shadow-card;
   }
 
   .btn-primary {

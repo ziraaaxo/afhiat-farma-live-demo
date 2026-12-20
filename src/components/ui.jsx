@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Pencil, Search, Trash2, X } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, Pencil, Search, Trash2, X } from 'lucide-react';
 
 export function Modal({ open, title, subtitle, onClose, children, footer, width = 'max-w-[440px]' }) {
   useEffect(() => {
@@ -30,14 +30,14 @@ export function Modal({ open, title, subtitle, onClose, children, footer, width 
       <button
         type="button"
         aria-label="Tutup dialog"
-        className="absolute inset-0 bg-black/65 backdrop-blur-[2px]"
+        className="absolute inset-0 bg-black/75"
         onClick={onClose}
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`relative z-10 flex w-full ${width} max-h-[90vh] flex-col rounded-t-2xl border border-white/[0.1] bg-[#161D2C]/[0.82] shadow-hover backdrop-blur-xl sm:rounded-2xl`}
+        className={`relative z-10 flex w-full ${width} max-h-[90vh] flex-col rounded-t-2xl border border-white/[0.1] bg-[#161D2C]/[0.94] shadow-hover backdrop-blur-sm sm:rounded-2xl`}
       >
         <header className="flex shrink-0 items-start justify-between gap-4 border-b border-white/[0.08] px-5 py-4">
           <div>
@@ -96,47 +96,414 @@ export function SegmentedControl({ value, onChange, options }) {
   );
 }
 
-export function Pagination({ page, totalPages, onChange, info }) {
+export function Pagination({
+  page,
+  totalPages,
+  onChange,
+  info,
+  pageSize,
+  pageSizeOptions,
+  onPageSizeChange,
+  onLoadMore,
+  hasMore = false,
+  loadingMore = false,
+  loadMoreLabel = 'Muat Lebih Banyak',
+}) {
+  const [jumpInput, setJumpInput] = useState(String(page || 1));
+
+  useEffect(() => {
+    setJumpInput(String(page || 1));
+  }, [page]);
+
   if (!totalPages || totalPages <= 1) {
-    return info ? <p className="px-4 py-3 text-caption text-ink-muted">{info}</p> : null;
+    if (!info && !pageSizeOptions) return null;
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+        {info ? <p className="text-caption text-ink-muted">{info}</p> : <span />}
+        {pageSizeOptions && onPageSizeChange ? (
+          <label className="flex items-center gap-1.5 text-caption text-ink-muted">
+            <span>Tampil</span>
+            <select
+              value={pageSize}
+              onChange={(e) => onPageSizeChange(Number(e.target.value))}
+              aria-label="Jumlah data per halaman"
+              className="rounded-md border border-white/[0.12] bg-canvas-subtle px-2 py-1 text-caption font-medium text-ink-main focus:outline-none"
+            >
+              {pageSizeOptions.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+      </div>
+    );
   }
+
   const pages = [];
   const start = Math.max(1, Math.min(page - 1, totalPages - 2));
   for (let i = start; i < start + 3 && i <= totalPages; i += 1) pages.push(i);
 
+  const submitJump = (e) => {
+    e.preventDefault();
+    const target = Number(jumpInput);
+    if (!Number.isFinite(target)) return;
+    const clamped = Math.min(totalPages, Math.max(1, Math.trunc(target)));
+    setJumpInput(String(clamped));
+    if (clamped !== page) onChange(clamped);
+  };
+
   return (
-    <div className="flex flex-col items-start justify-between gap-2 px-4 py-3 sm:flex-row sm:items-center">
-      {info ? <p className="text-caption text-ink-muted">{info}</p> : <span />}
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          onClick={() => onChange(Math.max(1, page - 1))}
-          disabled={page <= 1}
-          className="min-h-[44px] rounded-md px-3 text-body font-medium text-ink-secondary transition-colors duration-fast hover:bg-canvas-subtle disabled:opacity-40"
-        >
-          Sebelumnya
-        </button>
-        {pages.map((p) => (
+    <div className="px-4 py-3">
+      {/* Tampilan Mobile (< 640px): Load More jika tersedia, atau navigasi ringkas tanpa teks terpotong */}
+      <div className="flex flex-col gap-2.5 sm:hidden">
+        <div className="flex items-center justify-between gap-2">
+          {info ? <p className="text-caption text-ink-muted">{info}</p> : <span />}
+          {pageSizeOptions && onPageSizeChange ? (
+            <label className="flex shrink-0 items-center gap-1 text-caption text-ink-muted">
+              <span>Per hal:</span>
+              <select
+                value={pageSize}
+                onChange={(e) => onPageSizeChange(Number(e.target.value))}
+                aria-label="Jumlah data per halaman"
+                className="rounded-md border border-white/[0.12] bg-canvas-subtle px-2 py-1 text-caption font-medium text-ink-main focus:outline-none"
+              >
+                {pageSizeOptions.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+        </div>
+
+        {onLoadMore && hasMore ? (
           <button
-            key={p}
             type="button"
-            onClick={() => onChange(p)}
-            className={`min-h-[44px] min-w-[44px] rounded-md px-2 text-body font-semibold transition-colors duration-fast ${
-              p === page ? 'bg-brand text-brand-foreground' : 'text-ink-secondary hover:bg-canvas-subtle'
-            }`}
+            onClick={onLoadMore}
+            disabled={loadingMore}
+            className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-white/[0.14] bg-white/[0.06] px-4 text-body font-semibold text-ink-main transition-colors duration-fast hover:bg-white/[0.1] disabled:opacity-50"
           >
-            {p}
+            {loadingMore ? 'Memuat…' : loadMoreLabel}
           </button>
-        ))}
+        ) : (
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => onChange(Math.max(1, page - 1))}
+              disabled={page <= 1}
+              aria-label="Halaman sebelumnya"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-white/[0.1] bg-white/[0.04] px-3 text-body font-medium text-ink-secondary transition-colors duration-fast hover:bg-canvas-subtle disabled:opacity-40"
+            >
+              <ChevronLeft size={18} />
+            </button>
+
+            <form onSubmit={submitJump} className="flex items-center gap-1.5 text-caption text-ink-muted">
+              <span>Hal</span>
+              <input
+                type="number"
+                min={1}
+                max={totalPages}
+                value={jumpInput}
+                onChange={(e) => setJumpInput(e.target.value)}
+                onBlur={submitJump}
+                aria-label="Lompat ke halaman"
+                className="h-9 w-14 rounded-md border border-white/[0.12] bg-canvas-subtle px-1.5 text-center text-body font-semibold text-ink-main tabular-nums focus:outline-none"
+              />
+              <span className="tabular-nums">/ {totalPages}</span>
+            </form>
+
+            <button
+              type="button"
+              onClick={() => onChange(Math.min(totalPages, page + 1))}
+              disabled={page >= totalPages}
+              aria-label="Halaman berikutnya"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-white/[0.1] bg-white/[0.04] px-3 text-body font-medium text-ink-secondary transition-colors duration-fast hover:bg-canvas-subtle disabled:opacity-40"
+            >
+              <ChevronRight size={18} />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Tampilan Tablet & Desktop (>= 640px) */}
+      <div className="hidden items-center justify-between gap-3 sm:flex">
+        <div className="flex items-center gap-3">
+          {info ? <p className="text-caption text-ink-muted">{info}</p> : null}
+          {pageSizeOptions && onPageSizeChange ? (
+            <label className="flex items-center gap-1.5 text-caption text-ink-muted">
+              <span>• Tampil</span>
+              <select
+                value={pageSize}
+                onChange={(e) => onPageSizeChange(Number(e.target.value))}
+                aria-label="Jumlah data per halaman"
+                className="rounded-md border border-white/[0.12] bg-canvas-subtle px-2 py-1 text-caption font-medium text-ink-main focus:outline-none"
+              >
+                {pageSizeOptions.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+        </div>
+
+        {onLoadMore && hasMore ? (
+          <button
+            type="button"
+            onClick={onLoadMore}
+            disabled={loadingMore}
+            className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-white/[0.14] bg-white/[0.06] px-5 text-body font-semibold text-ink-main transition-colors duration-fast hover:bg-white/[0.1] disabled:opacity-50"
+          >
+            {loadingMore ? 'Memuat…' : loadMoreLabel}
+          </button>
+        ) : (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onChange(Math.max(1, page - 1))}
+              disabled={page <= 1}
+              aria-label="Halaman sebelumnya"
+              className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 text-body font-medium text-ink-secondary transition-colors duration-fast hover:bg-canvas-subtle disabled:opacity-40"
+            >
+              <ChevronLeft size={18} />
+            </button>
+
+            <form onSubmit={submitJump} className="flex items-center gap-1.5 text-caption text-ink-muted">
+              <span>Hal</span>
+              <input
+                type="number"
+                min={1}
+                max={totalPages}
+                value={jumpInput}
+                onChange={(e) => setJumpInput(e.target.value)}
+                onBlur={submitJump}
+                aria-label="Lompat ke halaman"
+                className="h-9 w-14 rounded-md border border-white/[0.12] bg-canvas-subtle px-1.5 text-center text-caption font-semibold text-ink-main tabular-nums focus:outline-none"
+              />
+              <span className="tabular-nums">/ {totalPages}</span>
+            </form>
+
+            <button
+              type="button"
+              onClick={() => onChange(Math.min(totalPages, page + 1))}
+              disabled={page >= totalPages}
+              aria-label="Halaman berikutnya"
+              className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 text-body font-medium text-ink-secondary transition-colors duration-fast hover:bg-canvas-subtle disabled:opacity-40"
+            >
+              <ChevronRight size={18} />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Sentinel infinite scroll berbasis IntersectionObserver agar daftar panjang
+ * termuat otomatis saat di-scroll di HP maupun desktop.
+ */
+export function InfiniteScrollSentinel({
+  hasMore,
+  loadingMore = false,
+  onLoadMore,
+  total = 0,
+  shownCount = 0,
+  itemLabel = 'data',
+}) {
+  const sentinelRef = useRef(null);
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !hasMore || loadingMore || !onLoadMore) return undefined;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          onLoadMore();
+        }
+      },
+      { rootMargin: '260px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMore, loadingMore, onLoadMore]);
+
+  if (shownCount === 0 && !loadingMore) return null;
+
+  return (
+    <div
+      ref={sentinelRef}
+      className="flex items-center justify-center border-t border-white/[0.08] px-4 py-4 text-caption text-ink-muted"
+    >
+      {loadingMore ? (
+        <span>Memuat {itemLabel} berikutnya…</span>
+      ) : hasMore ? (
         <button
           type="button"
-          onClick={() => onChange(Math.min(totalPages, page + 1))}
-          disabled={page >= totalPages}
-          className="min-h-[44px] rounded-md px-3 text-body font-medium text-ink-secondary transition-colors duration-fast hover:bg-canvas-subtle disabled:opacity-40"
+          onClick={onLoadMore}
+          className="rounded-lg px-3 py-1.5 font-medium text-ink-secondary hover:bg-white/[0.06] hover:text-ink-main"
         >
-          Berikutnya
+          Scroll untuk muat otomatis • atau ketuk di sini
         </button>
-      </div>
+      ) : (
+        <span className="tabular-nums">
+          Semua {total || shownCount} {itemLabel} telah ditampilkan.
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Kontrol cari & kembali ke atas di zona jempol (bawah layar) khusus mobile (< 640px)
+ * agar pengguna bisa mencari dengan satu jari tanpa menjangkau bagian atas layar.
+ */
+export function QuickSearchDock({
+  anchorRef,
+  open: controlledOpen,
+  onOpenChange,
+  query,
+  onQueryChange,
+  placeholder = 'Cari…',
+  filterValue,
+  onFilterChange,
+  filterOptions = [],
+  filterLabel = 'Filter',
+  buttonLabel = 'Cari',
+}) {
+  const [topOutOfView, setTopOutOfView] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const inputRef = useRef(null);
+
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setOpen = (next) => {
+    if (controlledOpen === undefined) setInternalOpen(next);
+    if (onOpenChange) onOpenChange(next);
+  };
+
+  useEffect(() => {
+    const target = anchorRef?.current;
+    if (!target) {
+      const onScroll = () => setTopOutOfView(window.scrollY > 220);
+      onScroll();
+      window.addEventListener('scroll', onScroll, { passive: true });
+      return () => window.removeEventListener('scroll', onScroll);
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        setTopOutOfView(!entries[0]?.isIntersecting);
+      },
+      { threshold: 0.05 }
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [anchorRef]);
+
+  useEffect(() => {
+    if (open) {
+      window.setTimeout(() => inputRef.current?.focus(), 40);
+    }
+  }, [open]);
+
+  if (!topOutOfView && !open) return null;
+
+  const hasActiveFilter = Boolean(query || filterValue);
+
+  return (
+    <div className="sm:hidden">
+      {open ? (
+        <div className="fixed inset-x-3 bottom-[78px] z-50 rounded-2xl border border-white/[0.15] bg-[#0F172A] p-3 shadow-hover">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-caption font-semibold text-ink-main">{buttonLabel}</span>
+            <div className="flex items-center gap-2">
+              {hasActiveFilter ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onQueryChange('');
+                    if (onFilterChange) onFilterChange('');
+                  }}
+                  className="text-caption font-medium text-sky-400 hover:underline"
+                >
+                  Reset
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Tutup pencarian"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.06] text-ink-secondary hover:text-ink-main"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          </div>
+          <div className="space-y-2">
+            <div className="relative">
+              <Search
+                size={16}
+                strokeWidth={1.5}
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
+              />
+              <input
+                ref={inputRef}
+                value={query}
+                onChange={(e) => onQueryChange(e.target.value)}
+                placeholder={placeholder}
+                aria-label={buttonLabel}
+                className="form-input h-11 pl-9"
+              />
+            </div>
+            {filterOptions.length > 0 && onFilterChange ? (
+              <div className="relative">
+                <select
+                  value={filterValue}
+                  onChange={(e) => onFilterChange(e.target.value)}
+                  aria-label={filterLabel}
+                  className="form-select h-11 appearance-none pr-9 font-medium"
+                >
+                  {filterOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  size={16}
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted"
+                />
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : (
+        <div className="fixed bottom-[78px] left-4 z-30 inline-flex items-center rounded-full border border-white/[0.15] bg-[#0F172A] p-1 shadow-hover">
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-caption font-semibold text-ink-main transition-colors hover:bg-white/[0.08]"
+          >
+            <Search size={14} strokeWidth={2} className={hasActiveFilter ? 'text-sky-400' : 'text-ink-secondary'} />
+            <span>{query ? `"${query.slice(0, 10)}${query.length > 10 ? '…' : ''}"` : buttonLabel}</span>
+          </button>
+          <span className="mx-0.5 h-5 w-px bg-white/[0.12]" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            aria-label="Kembali ke atas"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-white/[0.08] hover:text-ink-main"
+          >
+            <ArrowUp size={15} strokeWidth={2} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -161,10 +528,10 @@ export function Toast({ toast, onClose }) {
   if (!toast) return null;
   const tone =
     toast.tone === 'error'
-      ? 'border-rose-400/40 bg-rose-500/15 text-rose-200 backdrop-blur-md'
+      ? 'border-rose-400/40 bg-rose-500/20 text-rose-200'
       : toast.tone === 'info'
-        ? 'border-white/[0.12] bg-[#161D2C]/95 text-ink-secondary backdrop-blur-md'
-        : 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200 backdrop-blur-md';
+        ? 'border-white/[0.12] bg-[#161D2C]/95 text-ink-secondary'
+        : 'border-emerald-400/40 bg-emerald-500/20 text-emerald-200';
 
   return (
     <div

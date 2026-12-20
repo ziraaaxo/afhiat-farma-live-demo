@@ -91,7 +91,7 @@ export default function SuppliersView() {
         </button>
       }
     >
-      <div className="rounded-[20px] border border-white/[0.11] bg-canvas-surface/[0.55] shadow-card backdrop-blur-md">
+      <div className="rounded-[20px] border border-white/[0.11] bg-canvas-surface/[0.86] shadow-card">
         <div className="grid grid-cols-3 divide-x divide-white/[0.08]">
           <div className="px-2.5 py-3 sm:px-5 sm:py-4">
             <p className="text-[11px] leading-tight text-ink-muted sm:text-caption">Supplier PBF</p>
@@ -125,58 +125,76 @@ export default function SuppliersView() {
       </div>
 
       {rows.length > 0 ? (
-        <section className="mt-4 rounded-[20px] border border-white/[0.11] bg-canvas-surface/[0.55] p-4 shadow-card backdrop-blur-md sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
+        <section className="mt-4 rounded-[20px] border border-white/[0.11] bg-canvas-surface/[0.86] p-4 shadow-card sm:p-5">
+          <div className="flex items-start justify-between gap-2 sm:items-center">
+            <div className="min-w-0">
               <h2 className="text-h3 font-bold text-ink-main">Distribusi Pengiriman per Supplier PBF</h2>
               <p className="mt-0.5 text-caption text-ink-muted">
                 Jumlah stok masuk tercatat dan estimasi lead time tiap pemasok
               </p>
             </div>
-            <span className="rounded-full border border-[#38BDF8]/30 bg-[#38BDF8]/10 px-3 py-1 text-caption font-semibold text-[#7DD3FC] tabular-nums">
+            <span className="shrink-0 rounded-full border border-[#38BDF8]/30 bg-[#38BDF8]/10 px-2.5 py-1 text-caption font-semibold text-[#7DD3FC] tabular-nums sm:px-3">
               {meta.total_pengiriman} pengiriman
             </span>
           </div>
 
           {(() => {
-            // Hanya tampilkan supplier teratas yang punya pengiriman (maks. 8 batang)
-            // supaya label tidak bertumpuk saat jumlah supplier banyak.
-            const MAKS_BATANG = 8;
             const urut = [...rows].sort(
               (a, b) => Number(b.jumlah_pengiriman || 0) - Number(a.jumlah_pengiriman || 0)
             );
             const aktif = urut.filter((r) => Number(r.jumlah_pengiriman || 0) > 0);
-            const sorted = (aktif.length > 0 ? aktif : urut).slice(0, MAKS_BATANG);
-            const tersembunyi = rows.length - sorted.length;
-            const potongNama = (nama) => {
+            const basis = aktif.length > 0 ? aktif : urut;
+            const mobileData = basis.slice(0, 5);
+            const desktopData = basis.slice(0, 8);
+            const tersembunyiDesktop = rows.length - desktopData.length;
+            const tersembunyiMobile = rows.length - mobileData.length;
+
+            const potongNama = (nama, maks) => {
               const bersih = String(nama || '').replace(/^(PT|CV|UD)\.?\s+/i, '').trim();
-              return bersih.length > 12 ? `${bersih.slice(0, 11)}…` : bersih;
+              return bersih.length > maks ? `${bersih.slice(0, maks - 1)}…` : bersih;
             };
-            const rawMax = Math.max(...sorted.map((r) => Number(r.jumlah_pengiriman || 0)), 4);
-            const step = rawMax <= 8 ? 2 : Math.ceil(rawMax / 4);
+
+            const rawMax = Math.max(...desktopData.map((r) => Number(r.jumlah_pengiriman || 0)), 1);
+            const step = rawMax <= 4 ? 1 : rawMax <= 8 ? 2 : Math.ceil(rawMax / 4);
             const yMax = Math.max(step * 4, rawMax);
             const yTicks = [0, 1, 2, 3, 4].map((i) => i * step);
 
-            const w = 760;
-            const h = 228;
-            const padLeft = 36;
-            const padRight = 20;
-            const padTop = 34;
-            const padBottom = 46;
-            const plotW = w - padLeft - padRight;
-            const plotBottom = h - padBottom;
-            const plotH = plotBottom - padTop;
-            const colW = plotW / sorted.length;
-            const barW = Math.min(46, colW * 0.44);
+            const renderBarSvg = ({
+              data,
+              w,
+              h,
+              padLeft,
+              padRight,
+              padTop,
+              padBottom,
+              maxBarW,
+              labelLimit,
+              axisFontSize,
+              valueFontSize,
+              labelFontSize,
+              subFontSize,
+              gradId,
+            }) => {
+              const plotW = w - padLeft - padRight;
+              const plotBottom = h - padBottom;
+              const plotH = plotBottom - padTop;
+              const colW = plotW / Math.max(data.length, 1);
+              const barW = Math.min(maxBarW, colW * 0.46);
 
-            return (
-              <div className="mt-3 w-full">
+              return (
                 <svg
                   viewBox={`0 0 ${w} ${h}`}
                   className="h-auto w-full select-none overflow-visible"
                   role="img"
                   aria-label="Grafik batang tegak jumlah pengiriman per supplier PBF"
                 >
+                  <defs>
+                    <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#38BDF8" />
+                      <stop offset="100%" stopColor="#0284C7" />
+                    </linearGradient>
+                  </defs>
+
                   {yTicks.map((tick) => {
                     const ty = plotBottom - (tick / yMax) * plotH;
                     return (
@@ -186,7 +204,7 @@ export default function SuppliersView() {
                           y1={ty}
                           x2={w - padRight}
                           y2={ty}
-                          stroke="rgba(255, 255, 255, 0.07)"
+                          stroke="rgba(255, 255, 255, 0.08)"
                           strokeWidth="1"
                         />
                         <text
@@ -194,7 +212,7 @@ export default function SuppliersView() {
                           y={ty + 4}
                           textAnchor="end"
                           fill="#94A3B8"
-                          fontSize="11"
+                          fontSize={axisFontSize}
                           style={{ fontVariantNumeric: 'tabular-nums' }}
                         >
                           {tick}
@@ -203,13 +221,13 @@ export default function SuppliersView() {
                     );
                   })}
 
-                  {sorted.map((row, idx) => {
+                  {data.map((row, idx) => {
                     const count = Number(row.jumlah_pengiriman || 0);
                     const barH = count > 0 ? Math.max(6, (count / yMax) * plotH) : 2;
                     const cx = padLeft + colW * (idx + 0.5);
                     const bx = cx - barW / 2;
                     const by = plotBottom - barH;
-                    const shortLabel = potongNama(row.nama_supplier);
+                    const shortLabel = potongNama(row.nama_supplier, labelLimit);
 
                     return (
                       <g key={row.id} className="group">
@@ -222,16 +240,16 @@ export default function SuppliersView() {
                           width={barW}
                           height={barH}
                           rx="6"
-                          fill="#38BDF8"
-                          fillOpacity={idx === 0 ? '0.96' : '0.82'}
+                          fill={`url(#${gradId})`}
+                          fillOpacity={idx === 0 ? '1' : '0.84'}
                           className="transition-opacity duration-150 group-hover:fill-opacity-100"
                         />
                         <text
                           x={cx}
-                          y={by - 7}
+                          y={by - 8}
                           textAnchor="middle"
                           fill="#F8FAFC"
-                          fontSize="12"
+                          fontSize={valueFontSize}
                           fontWeight="700"
                           style={{ fontVariantNumeric: 'tabular-nums' }}
                         >
@@ -239,20 +257,20 @@ export default function SuppliersView() {
                         </text>
                         <text
                           x={cx}
-                          y={plotBottom + 18}
+                          y={plotBottom + 20}
                           textAnchor="middle"
                           fill="#CBD5E1"
-                          fontSize="11.5"
+                          fontSize={labelFontSize}
                           fontWeight="500"
                         >
                           {shortLabel}
                         </text>
                         <text
                           x={cx}
-                          y={plotBottom + 33}
+                          y={plotBottom + 36}
                           textAnchor="middle"
                           fill="#94A3B8"
-                          fontSize="10"
+                          fontSize={subFontSize}
                           style={{ fontVariantNumeric: 'tabular-nums' }}
                         >
                           {row.lead_time_hari} hr
@@ -261,11 +279,63 @@ export default function SuppliersView() {
                     );
                   })}
                 </svg>
-                {tersembunyi > 0 ? (
-                  <p className="mt-2 text-caption text-ink-muted">
+              );
+            };
+
+            return (
+              <div className="mt-4 w-full">
+                {/* Grafik batang tegak compact untuk mobile (< 640px), pas 100% tanpa geser ke kanan */}
+                <div className="sm:hidden">
+                  {renderBarSvg({
+                    data: mobileData,
+                    w: 340,
+                    h: 220,
+                    padLeft: 28,
+                    padRight: 10,
+                    padTop: 28,
+                    padBottom: 46,
+                    maxBarW: 44,
+                    labelLimit: mobileData.length <= 3 ? 14 : 10,
+                    axisFontSize: 11,
+                    valueFontSize: 13,
+                    labelFontSize: 11,
+                    subFontSize: 10.5,
+                    gradId: 'supplierBarGradMob',
+                  })}
+                </div>
+
+                {/* Grafik batang tegak untuk tablet & desktop (>= 640px) */}
+                <div className="hidden sm:block">
+                  {renderBarSvg({
+                    data: desktopData,
+                    w: 760,
+                    h: 280,
+                    padLeft: 40,
+                    padRight: 20,
+                    padTop: 38,
+                    padBottom: 56,
+                    maxBarW: 54,
+                    labelLimit: 14,
+                    axisFontSize: 13,
+                    valueFontSize: 14,
+                    labelFontSize: 13,
+                    subFontSize: 12,
+                    gradId: 'supplierBarGradDesk',
+                  })}
+                </div>
+
+                {tersembunyiMobile > 0 ? (
+                  <p className="mt-2 text-caption text-ink-muted sm:hidden">
                     {aktif.length > 0
-                      ? `+${tersembunyi} supplier lain belum memiliki pengiriman tercatat (lihat tabel di bawah).`
-                      : `+${tersembunyi} supplier lain tidak ditampilkan (lihat tabel di bawah).`}
+                      ? `+${tersembunyiMobile} supplier lain belum memiliki pengiriman tercatat (lihat tabel di bawah).`
+                      : `+${tersembunyiMobile} supplier lain tidak ditampilkan (lihat tabel di bawah).`}
+                  </p>
+                ) : null}
+                {tersembunyiDesktop > 0 ? (
+                  <p className="mt-2 hidden text-caption text-ink-muted sm:block">
+                    {aktif.length > 0
+                      ? `+${tersembunyiDesktop} supplier lain belum memiliki pengiriman tercatat (lihat tabel di bawah).`
+                      : `+${tersembunyiDesktop} supplier lain tidak ditampilkan (lihat tabel di bawah).`}
                   </p>
                 ) : null}
               </div>

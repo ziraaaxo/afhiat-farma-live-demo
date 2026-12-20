@@ -22,16 +22,17 @@ function AmbientBackground() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-canvas-bg"
+      className="pointer-events-none fixed inset-x-0 top-0 -bottom-24 -z-10 overflow-hidden bg-canvas-bg"
+      style={{ transform: 'translate3d(0, 0, 0)' }}
     >
       <div
-        className="absolute -inset-2 scale-105 bg-cover bg-center blur-[2px]"
+        className="absolute inset-0 bg-cover bg-center opacity-35"
         style={{ backgroundImage: "url('/bg-apotek-asli.jpeg')" }}
       />
       <div
         className="absolute inset-0"
         style={{
-          backgroundColor: 'rgba(11, 15, 23, 0.65)',
+          backgroundColor: 'rgba(11, 15, 23, 0.55)',
           backgroundImage:
             'radial-gradient(circle at 24% 18%, rgba(220, 38, 38, 0.06), transparent 42%), radial-gradient(circle at 82% 78%, rgba(13, 148, 136, 0.05), transparent 45%)',
         }}

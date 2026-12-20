@@ -76,7 +76,7 @@ export default function Sidebar({ user, onLogout, collapsed = false, onToggleCol
         }`}
       >
         <div
-          className={`flex h-full flex-col rounded-[20px] border border-white/[0.12] bg-canvas-sidebar/[0.58] py-5 shadow-card backdrop-blur-xl ${
+          className={`flex h-full flex-col rounded-[20px] border border-white/[0.12] bg-[#0F172A]/[0.94] py-5 shadow-card ${
             collapsed ? 'items-center px-2.5' : 'px-3.5'
           }`}
         >
@@ -221,7 +221,7 @@ export default function Sidebar({ user, onLogout, collapsed = false, onToggleCol
       {/* Dock bawah mobile: panel mengambang kaca buram dengan kapsul aktif merah */}
       <nav aria-label="Navigasi mobile" className="pointer-events-none fixed inset-x-0 bottom-0 z-30 lg:hidden">
         <div className="flex justify-center px-3 pb-3">
-          <div className="pointer-events-auto flex h-[60px] w-full max-w-md items-center justify-around gap-1 rounded-[20px] border border-white/[0.12] bg-canvas-sidebar/[0.58] px-2 shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+          <div className="pointer-events-auto flex h-[60px] w-full max-w-md items-center justify-around gap-1 rounded-[20px] border border-white/[0.12] bg-[#0F172A]/[0.96] px-2 shadow-[0_12px_32px_rgba(0,0,0,0.55)]">
             {MOBILE_DOCK_ITEMS.map((item) => {
               const Icon = item.icon;
               const aktif =

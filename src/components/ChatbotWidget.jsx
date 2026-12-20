@@ -320,7 +320,7 @@ export default function ChatbotWidget() {
       {terbuka ? (
         <section
           aria-label="Asisten Panduan Website"
-          className="fixed inset-x-0 bottom-0 z-40 flex max-h-[80vh] flex-col rounded-t-2xl border border-white/[0.12] bg-canvas-surface/[0.92] shadow-hover backdrop-blur-xl lg:bottom-6 lg:right-6 lg:left-auto lg:h-[536px] lg:w-[396px] lg:rounded-xl"
+          className="fixed inset-x-0 bottom-0 z-40 flex max-h-[80vh] flex-col rounded-t-2xl border border-white/[0.12] bg-canvas-surface/[0.96] shadow-hover backdrop-blur-sm lg:bottom-6 lg:right-6 lg:left-auto lg:h-[536px] lg:w-[396px] lg:rounded-xl"
         >
           <header className="flex items-center justify-between gap-3 rounded-t-2xl bg-brand px-4 py-3 text-brand-foreground lg:rounded-t-xl">
             <div className="flex items-center gap-3">

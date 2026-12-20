@@ -145,43 +145,193 @@ function SalesTrendChart({ trend, days, onChangeDays }) {
   const activeIdx =
     hoveredIdx !== null && hoveredIdx >= 0 && hoveredIdx < series.length ? hoveredIdx : peakIndex;
 
-  const w = 860;
-  const h = 216;
-  const padLeft = 66;
-  const padRight = 22;
-  const padTop = 36;
-  const padBottom = 30;
-  const plotW = w - padLeft - padRight;
-  const plotBottom = h - padBottom;
-  const plotH = plotBottom - padTop;
-
   const rawMax = Math.max(...series.map((d) => Number(d.total_nominal || 0)), 100000);
   const step = rawMax <= 400000 ? 100000 : Math.ceil(rawMax / 4 / 50000) * 50000;
   const yMax = Math.max(step * 4, rawMax);
   const yTicks = [0, 1, 2, 3, 4].map((idx) => idx * step);
 
-  const pts = series.map((item, idx) => {
-    const ratioX = series.length > 1 ? idx / (series.length - 1) : 0.5;
-    const x = padLeft + ratioX * plotW;
-    const val = Number(item.total_nominal || 0);
-    const y = plotBottom - (val / yMax) * plotH;
-    return { ...item, x, y };
-  });
-
-  const linePath = buildSplinePath(pts, padTop, plotBottom);
-  const areaPath =
-    pts.length > 0
-      ? `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${plotBottom.toFixed(1)} L ${pts[0].x.toFixed(1)} ${plotBottom.toFixed(1)} Z`
-      : '';
-
-  const xLabelStride = series.length <= 8 ? 1 : Math.ceil(series.length / 6);
-  const activePoint = activeIdx >= 0 ? pts[activeIdx] : null;
-
   const pct = Number(trend?.persentase_perubahan || 0);
   const pctLabel = pct >= 0 ? `+${pct}%` : `${pct}%`;
 
+  const renderTrendSvg = ({
+    w,
+    h,
+    padLeft,
+    padRight,
+    padTop,
+    padBottom,
+    fontSize,
+    pillFontSize,
+    maxXLabels,
+    gradSuffix,
+  }) => {
+    const plotW = w - padLeft - padRight;
+    const plotBottom = h - padBottom;
+    const plotH = plotBottom - padTop;
+    const localGradId = `${gradId}-${gradSuffix}`;
+
+    const pts = series.map((item, idx) => {
+      const ratioX = series.length > 1 ? idx / (series.length - 1) : 0.5;
+      const x = padLeft + ratioX * plotW;
+      const val = Number(item.total_nominal || 0);
+      const y = plotBottom - (val / yMax) * plotH;
+      return { ...item, x, y };
+    });
+
+    const linePath = buildSplinePath(pts, padTop, plotBottom);
+    const areaPath =
+      pts.length > 0
+        ? `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${plotBottom.toFixed(1)} L ${pts[0].x.toFixed(1)} ${plotBottom.toFixed(1)} Z`
+        : '';
+
+    const xLabelStride = series.length <= maxXLabels + 2 ? 1 : Math.ceil(series.length / maxXLabels);
+    const activePoint = activeIdx >= 0 ? pts[activeIdx] : null;
+
+    return (
+      <svg
+        viewBox={`0 0 ${w} ${h}`}
+        className="h-auto w-full select-none overflow-visible"
+        role="img"
+        aria-label={`Grafik tren penjualan harian ${days} hari terakhir`}
+      >
+        <defs>
+          <linearGradient id={localGradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="#38BDF8" stopOpacity="0.01" />
+          </linearGradient>
+        </defs>
+
+        {yTicks.map((tick) => {
+          const ty = plotBottom - (tick / yMax) * plotH;
+          return (
+            <g key={tick}>
+              <line
+                x1={padLeft}
+                y1={ty}
+                x2={w - padRight}
+                y2={ty}
+                stroke="rgba(255, 255, 255, 0.07)"
+                strokeWidth="1"
+              />
+              <text
+                x={padLeft - 8}
+                y={ty + 4}
+                textAnchor="end"
+                fill="#94A3B8"
+                fontSize={fontSize}
+                style={{ fontVariantNumeric: 'tabular-nums' }}
+              >
+                {tick === 0 ? 'Rp 0' : rupiahSingkat(tick)}
+              </text>
+            </g>
+          );
+        })}
+
+        {areaPath ? <path d={areaPath} fill={`url(#${localGradId})`} /> : null}
+        {linePath ? (
+          <path
+            d={linePath}
+            fill="none"
+            stroke="#38BDF8"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ) : null}
+
+        {activePoint ? (
+          <line
+            x1={activePoint.x}
+            y1={padTop}
+            x2={activePoint.x}
+            y2={plotBottom}
+            stroke="rgba(56, 189, 248, 0.35)"
+            strokeWidth="1"
+            strokeDasharray="3 3"
+          />
+        ) : null}
+
+        {pts.map((pt, idx) => {
+          const showXLabel = idx % xLabelStride === 0 || idx === pts.length - 1;
+          const isActive = idx === activeIdx;
+          return (
+            <g key={pt.tanggal}>
+              {showXLabel ? (
+                <text
+                  x={pt.x}
+                  y={h - 8}
+                  textAnchor={idx === 0 ? 'start' : idx === pts.length - 1 ? 'end' : 'middle'}
+                  fill="#94A3B8"
+                  fontSize={fontSize}
+                  style={{ fontVariantNumeric: 'tabular-nums' }}
+                >
+                  {pt.label_tanggal}
+                </text>
+              ) : null}
+
+              <circle
+                cx={pt.x}
+                cy={pt.y}
+                r={isActive ? 5 : series.length <= 10 ? 3.5 : 2.5}
+                fill={isActive ? '#38BDF8' : '#0B0F17'}
+                stroke="#38BDF8"
+                strokeWidth={isActive ? 2.5 : 2}
+              />
+
+              <circle
+                cx={pt.x}
+                cy={pt.y}
+                r="16"
+                fill="transparent"
+                className="cursor-pointer"
+                onMouseEnter={() => setHoveredIdx(idx)}
+                onFocus={() => setHoveredIdx(idx)}
+                onClick={() => setHoveredIdx(idx)}
+                tabIndex={0}
+                aria-label={`${pt.label_tanggal}: ${rupiah(pt.total_nominal)} (${pt.jumlah_transaksi} transaksi)`}
+              />
+            </g>
+          );
+        })}
+
+        {activePoint ? (() => {
+          const labelText = `${activePoint.label_tanggal} • ${rupiahSingkat(activePoint.total_nominal)}`;
+          const pillW = Math.max(120, labelText.length * (pillFontSize * 0.62) + 22);
+          const pillX = Math.min(w - padRight - pillW, Math.max(padLeft, activePoint.x - pillW / 2));
+          const pillY = Math.max(4, activePoint.y - 34);
+          return (
+            <g className="pointer-events-none">
+              <rect
+                x={pillX}
+                y={pillY}
+                width={pillW}
+                height="24"
+                rx="12"
+                fill="#0F172A"
+                fillOpacity="0.92"
+                stroke="rgba(56, 189, 248, 0.45)"
+                strokeWidth="1"
+              />
+              <text
+                x={pillX + pillW / 2}
+                y={pillY + 16}
+                textAnchor="middle"
+                fill="#F8FAFC"
+                fontSize={pillFontSize}
+                fontWeight="600"
+                style={{ fontVariantNumeric: 'tabular-nums' }}
+              >
+                {labelText}
+              </text>
+            </g>
+          );
+        })() : null}
+      </svg>
+    );
+  };
+
   return (
-    <section className="mt-6 rounded-[20px] border border-white/[0.11] bg-canvas-surface/[0.55] p-5 shadow-card backdrop-blur-md">
+    <section className="mt-6 rounded-[20px] border border-white/[0.11] bg-canvas-surface/[0.86] p-5 shadow-card">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-h3 font-bold text-ink-main">Tren Penjualan Harian</h2>
@@ -216,151 +366,42 @@ function SalesTrendChart({ trend, days, onChangeDays }) {
         </div>
       </div>
 
-      {pts.length === 0 ? (
+      {series.length === 0 ? (
         <div className="mt-4">
           <EmptyState title="Belum ada data tren" description="Transaksi penjualan harian akan tampil di sini." />
         </div>
       ) : (
         <div className="mt-3 w-full">
-          <svg
-            viewBox={`0 0 ${w} ${h}`}
-            className="h-auto w-full select-none overflow-visible"
-            role="img"
-            aria-label={`Grafik tren penjualan harian ${days} hari terakhir`}
-          >
-            <defs>
-              <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.28" />
-                <stop offset="100%" stopColor="#38BDF8" stopOpacity="0.01" />
-              </linearGradient>
-            </defs>
-
-            {yTicks.map((tick) => {
-              const ty = plotBottom - (tick / yMax) * plotH;
-              return (
-                <g key={tick}>
-                  <line
-                    x1={padLeft}
-                    y1={ty}
-                    x2={w - padRight}
-                    y2={ty}
-                    stroke="rgba(255, 255, 255, 0.07)"
-                    strokeWidth="1"
-                  />
-                  <text
-                    x={padLeft - 10}
-                    y={ty + 4}
-                    textAnchor="end"
-                    fill="#94A3B8"
-                    fontSize="11"
-                    style={{ fontVariantNumeric: 'tabular-nums' }}
-                  >
-                    {tick === 0 ? 'Rp 0' : rupiahSingkat(tick)}
-                  </text>
-                </g>
-              );
+          {/* Grafik proporsional untuk mobile (< 640px) agar tinggi lega dan nol geser ke kanan */}
+          <div className="sm:hidden">
+            {renderTrendSvg({
+              w: 340,
+              h: 210,
+              padLeft: 52,
+              padRight: 12,
+              padTop: 36,
+              padBottom: 28,
+              fontSize: 11,
+              pillFontSize: 11,
+              maxXLabels: 4,
+              gradSuffix: 'mob',
             })}
-
-            {areaPath ? <path d={areaPath} fill={`url(#${gradId})`} /> : null}
-            {linePath ? (
-              <path
-                d={linePath}
-                fill="none"
-                stroke="#38BDF8"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            ) : null}
-
-            {activePoint ? (
-              <line
-                x1={activePoint.x}
-                y1={padTop}
-                x2={activePoint.x}
-                y2={plotBottom}
-                stroke="rgba(56, 189, 248, 0.35)"
-                strokeWidth="1"
-                strokeDasharray="3 3"
-              />
-            ) : null}
-
-            {pts.map((pt, idx) => {
-              const showXLabel = idx % xLabelStride === 0 || idx === pts.length - 1;
-              const isActive = idx === activeIdx;
-              return (
-                <g key={pt.tanggal}>
-                  {showXLabel ? (
-                    <text
-                      x={pt.x}
-                      y={h - 6}
-                      textAnchor={idx === 0 ? 'start' : idx === pts.length - 1 ? 'end' : 'middle'}
-                      fill="#94A3B8"
-                      fontSize="11"
-                      style={{ fontVariantNumeric: 'tabular-nums' }}
-                    >
-                      {pt.label_tanggal}
-                    </text>
-                  ) : null}
-
-                  <circle
-                    cx={pt.x}
-                    cy={pt.y}
-                    r={isActive ? 5 : series.length <= 10 ? 3.5 : 2.5}
-                    fill={isActive ? '#38BDF8' : '#0B0F17'}
-                    stroke="#38BDF8"
-                    strokeWidth={isActive ? 2.5 : 2}
-                  />
-
-                  <circle
-                    cx={pt.x}
-                    cy={pt.y}
-                    r="16"
-                    fill="transparent"
-                    className="cursor-pointer"
-                    onMouseEnter={() => setHoveredIdx(idx)}
-                    onFocus={() => setHoveredIdx(idx)}
-                    onClick={() => setHoveredIdx(idx)}
-                    tabIndex={0}
-                    aria-label={`${pt.label_tanggal}: ${rupiah(pt.total_nominal)} (${pt.jumlah_transaksi} transaksi)`}
-                  />
-                </g>
-              );
+          </div>
+          {/* Grafik penuh untuk tablet & desktop (>= 640px) */}
+          <div className="hidden sm:block">
+            {renderTrendSvg({
+              w: 820,
+              h: 270,
+              padLeft: 72,
+              padRight: 24,
+              padTop: 42,
+              padBottom: 36,
+              fontSize: 13,
+              pillFontSize: 12.5,
+              maxXLabels: 6,
+              gradSuffix: 'desk',
             })}
-
-            {activePoint ? (() => {
-              const labelText = `${activePoint.label_tanggal} • ${rupiahSingkat(activePoint.total_nominal)}`;
-              const pillW = Math.max(122, labelText.length * 7.2 + 22);
-              const pillX = Math.min(w - padRight - pillW, Math.max(padLeft, activePoint.x - pillW / 2));
-              const pillY = Math.max(4, activePoint.y - 34);
-              return (
-                <g className="pointer-events-none">
-                  <rect
-                    x={pillX}
-                    y={pillY}
-                    width={pillW}
-                    height="24"
-                    rx="12"
-                    fill="#0F172A"
-                    fillOpacity="0.92"
-                    stroke="rgba(56, 189, 248, 0.45)"
-                    strokeWidth="1"
-                  />
-                  <text
-                    x={pillX + pillW / 2}
-                    y={pillY + 16}
-                    textAnchor="middle"
-                    fill="#F8FAFC"
-                    fontSize="11"
-                    fontWeight="600"
-                    style={{ fontVariantNumeric: 'tabular-nums' }}
-                  >
-                    {labelText}
-                  </text>
-                </g>
-              );
-            })() : null}
-          </svg>
+          </div>
         </div>
       )}
     </section>
@@ -369,7 +410,7 @@ function SalesTrendChart({ trend, days, onChangeDays }) {
 
 function Kpi({ label, value, mobileValue, sub, dotTone, subClassName = 'text-ink-muted', sparkline }) {
   return (
-    <div className="min-w-0 overflow-hidden rounded-[20px] border border-white/[0.11] bg-canvas-surface/[0.55] p-3.5 shadow-card backdrop-blur-md sm:p-4">
+    <div className="min-w-0 overflow-hidden rounded-[20px] border border-white/[0.11] bg-canvas-surface/[0.86] p-3.5 shadow-card sm:p-4">
       <p className="text-caption leading-4 text-ink-muted">{label}</p>
       <div className="mt-1.5 flex items-center justify-between gap-1.5 sm:gap-2">
         <p className="min-w-0 whitespace-nowrap text-[16px] font-bold leading-7 text-ink-main sm:text-[19px] sm:leading-7 xl:text-[20px]">
