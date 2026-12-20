@@ -98,6 +98,7 @@ export default function StockOutView() {
   const [aksi, setAksi] = useState(null);
   const [formEdit, setFormEdit] = useState(FORM_EDIT_KOSONG);
   const [formEditError, setFormEditError] = useState('');
+  const hariIni = hariIniLokal();
 
   // Log dimuat terpisah dari daftar produk supaya kegagalan salah satunya tidak mengosongkan yang lain.
   // requestLogRef mencegah respons lama menimpa respons terbaru saat halaman/filter cepat berganti.
@@ -255,6 +256,10 @@ export default function StockOutView() {
       setFormEditError('Tanggal pencatatan wajib diisi.');
       return;
     }
+    if (formEdit.tanggal_pencatatan > hariIniLokal()) {
+      setFormEditError('Tanggal pencatatan tidak boleh melebihi hari ini.');
+      return;
+    }
     if (!Number.isInteger(jumlah) || jumlah <= 0) {
       setFormEditError('Jumlah keluar harus berupa bilangan bulat lebih dari 0 (tanpa tanda minus).');
       return;
@@ -305,6 +310,14 @@ export default function StockOutView() {
   const simpan = async (event) => {
     event.preventDefault();
     setFormError('');
+    if (!form.tanggal_pencatatan) {
+      setFormError('Tanggal pencatatan wajib diisi.');
+      return;
+    }
+    if (form.tanggal_pencatatan > hariIniLokal()) {
+      setFormError('Tanggal pencatatan tidak boleh melebihi hari ini.');
+      return;
+    }
     const keteranganFinal =
       form.keterangan_keluar.trim() ||
       (form.alasan_keluar === 'penjualan' ? TEMPLATE_KETERANGAN.penjualan : '');
@@ -332,7 +345,7 @@ export default function StockOutView() {
       });
       setToast({ tone: 'success', message: 'Stok keluar berhasil dicatat.' });
       tutupModal();
-      setForm(FORM_KOSONG);
+      setForm({ ...FORM_KOSONG, tanggal_pencatatan: hariIniLokal() });
       muatDariAwal();
     } catch (err) {
       setFormError(err.message);
@@ -621,9 +634,10 @@ export default function StockOutView() {
                 ))}
               </select>
             </Field>
-            <Field label="Tanggal Pencatatan" required>
+            <Field label="Tanggal Pencatatan" required hint={`Maksimal hari ini (${hariIni})`}>
               <input
                 type="date"
+                max={hariIni}
                 value={form.tanggal_pencatatan}
                 onChange={(e) => setForm({ ...form, tanggal_pencatatan: e.target.value })}
                 className="form-input"
@@ -730,10 +744,16 @@ export default function StockOutView() {
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Tgl Pencatatan" required htmlFor="edit-stok-keluar-tanggal">
+            <Field
+              label="Tgl Pencatatan"
+              required
+              htmlFor="edit-stok-keluar-tanggal"
+              hint={`Maksimal hari ini (${hariIni})`}
+            >
               <input
                 id="edit-stok-keluar-tanggal"
                 type="date"
+                max={hariIni}
                 value={formEdit.tanggal_pencatatan}
                 onChange={(e) => setFormEdit({ ...formEdit, tanggal_pencatatan: e.target.value })}
                 className="form-input"

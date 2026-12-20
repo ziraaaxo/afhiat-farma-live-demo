@@ -24,6 +24,37 @@ import {
 const BATCH_SIZE = 30;
 const BATAS_DATA_BACKEND = 200; // limit maksimum yang diterima backend
 
+// Tanggal lokal perangkat (YYYY-MM-DD). toISOString() memakai UTC sehingga
+// dini hari WIB/WITA bisa terbaca sebagai kemarin.
+function hariIniLokal() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+// Data awal dari dataset tidak punya invoice. Untuk baris seperti itu backend mengirim
+// supplier_id = null dan mengisi tanggal_pencatatan dengan tanggal HARI INI (bukan tanggal asli),
+// sehingga tanggalnya berubah tiap hari. Backend juga mengabaikan perubahan supplier/tanggal
+// pada baris tanpa invoice, jadi keduanya tidak boleh ditampilkan atau diedit dari sini.
+const tanpaInvoice = (row) => row?.supplier_id == null;
+const tanggalAsli = (row) => (tanpaInvoice(row) ? '' : row?.tanggal_pencatatan || '');
+
+// Backend mengurutkan stok masuk menurut urutan input (id terbaru di atas), bukan menurut tanggal,
+// sehingga catatan bertanggal lama yang baru diinput tampil di atas tanggal yang lebih baru.
+// Di tabel: tanggal pencatatan terbaru di atas, baris tanpa tanggal di paling bawah, dan jika
+// tanggalnya sama, yang lebih baru diinput (id lebih besar) di atas.
+const urutkanStokMasuk = (rows) =>
+  [...rows].sort((a, b) => {
+    const ta = tanggalAsli(a);
+    const tb = tanggalAsli(b);
+    if (ta !== tb) {
+      if (!ta) return 1;
+      if (!tb) return -1;
+      return ta < tb ? 1 : -1;
+    }
+    return Number(b.id) - Number(a.id);
+  });
+
 const FORM_EDIT_KOSONG = {
   id: '',
   id_produk: '',
@@ -34,6 +65,7 @@ const FORM_EDIT_KOSONG = {
   jumlah_masuk: '',
   harga_beli: '',
   tanggal_kedaluwarsa: '',
+  tanpa_invoice: false,
 };
 
 export default function StockInView() {
@@ -56,6 +88,7 @@ export default function StockInView() {
   const [aksi, setAksi] = useState(null);
   const [formEdit, setFormEdit] = useState(FORM_EDIT_KOSONG);
   const [formEditError, setFormEditError] = useState('');
+  const hariIni = hariIniLokal();
 
   // Log dimuat terpisah dari data referensi (produk/supplier) supaya kegagalan salah satunya
   // tidak membuat log ikut kosong. requestLogRef mencegah respons lama menimpa respons terbaru.
@@ -70,7 +103,11 @@ export default function StockInView() {
         end_date: tanggalSampai,
       });
       if (requestId !== requestLogRef.current) return;
-      setLogSemua(res.data);
+      // Baris tanpa tanggal asli selalu "lolos" filter di backend (tanggalnya diisi hari ini),
+      // jadi saat filter tanggal aktif baris itu dikeluarkan agar hasil filter tidak menyesatkan.
+      const adaFilter = Boolean(tanggalDari || tanggalSampai);
+      const data = adaFilter ? res.data.filter((r) => !tanpaInvoice(r)) : res.data;
+      setLogSemua(urutkanStokMasuk(data));
     } catch (err) {
       if (requestId !== requestLogRef.current) return;
       setToast({ tone: 'error', message: err.message });
@@ -143,11 +180,12 @@ export default function StockInView() {
       id_produk: row.id_produk,
       nama_produk: row.nama_produk,
       satuan: row.satuan,
-      nama_supplier: row.nama_supplier || '',
-      tanggal_pencatatan: row.tanggal_pencatatan || '',
+      nama_supplier: tanpaInvoice(row) ? '' : row.nama_supplier || '',
+      tanggal_pencatatan: tanggalAsli(row),
       jumlah_masuk: String(row.jumlah_masuk ?? ''),
       harga_beli: String(row.harga_beli ?? row.buy_price ?? 0),
       tanggal_kedaluwarsa: row.tanggal_kedaluwarsa || '',
+      tanpa_invoice: tanpaInvoice(row),
     });
     setFormEditError('');
     setAksi('edit');
@@ -160,7 +198,7 @@ export default function StockInView() {
       nama_produk: row.nama_produk,
       satuan: row.satuan,
       jumlah_masuk: String(row.jumlah_masuk ?? ''),
-      tanggal_pencatatan: row.tanggal_pencatatan || '',
+      tanggal_pencatatan: tanggalAsli(row),
     });
     setAksi('hapus');
   };
@@ -170,13 +208,19 @@ export default function StockInView() {
     setFormEditError('');
     const jumlah = Number(formEdit.jumlah_masuk);
     const harga = Number(formEdit.harga_beli || 0);
-    if (!formEdit.nama_supplier) {
-      setFormEditError('Supplier wajib dipilih.');
-      return;
-    }
-    if (!formEdit.tanggal_pencatatan) {
-      setFormEditError('Tanggal pencatatan wajib diisi.');
-      return;
+    if (!formEdit.tanpa_invoice) {
+      if (!formEdit.nama_supplier) {
+        setFormEditError('Supplier wajib dipilih.');
+        return;
+      }
+      if (!formEdit.tanggal_pencatatan) {
+        setFormEditError('Tanggal pencatatan wajib diisi.');
+        return;
+      }
+      if (formEdit.tanggal_pencatatan > hariIniLokal()) {
+        setFormEditError('Tanggal masuk tidak boleh melebihi hari ini.');
+        return;
+      }
     }
     if (!Number.isFinite(jumlah) || jumlah <= 0) {
       setFormEditError('Jumlah stok masuk harus lebih dari 0.');
@@ -188,8 +232,12 @@ export default function StockInView() {
     }
     try {
       await api.put(`/stock/masuk/${formEdit.id}`, {
-        nama_supplier: formEdit.nama_supplier,
-        tanggal_pencatatan: formEdit.tanggal_pencatatan,
+        ...(formEdit.tanpa_invoice
+          ? {}
+          : {
+              nama_supplier: formEdit.nama_supplier,
+              tanggal_pencatatan: formEdit.tanggal_pencatatan,
+            }),
         jumlah_masuk: jumlah,
         harga_beli: harga,
         ...(formEdit.tanggal_kedaluwarsa ? { tanggal_kedaluwarsa: formEdit.tanggal_kedaluwarsa } : {}),
@@ -309,7 +357,7 @@ export default function StockInView() {
                 </div>
                 <div className="mt-1 flex items-center justify-between gap-2">
                   <p className="min-w-0 truncate text-caption text-ink-muted">
-                    {row.tanggal_pencatatan} • {row.nama_supplier}
+                    {tanggalAsli(row) || 'Tanggal belum tercatat'} • {row.nama_supplier}
                     {row.tanggal_kedaluwarsa ? ` • ED ${row.tanggal_kedaluwarsa}` : ''}
                     {row.foto_bukti ? ' • Nota terlampir' : ''}
                   </p>
@@ -365,7 +413,9 @@ export default function StockInView() {
                     className="border-t border-white/[0.06]"
                     style={{ contentVisibility: 'auto', containIntrinsicSize: '48px' }}
                   >
-                    <td className="table-cell px-4">{row.tanggal_pencatatan}</td>
+                    <td className="table-cell px-4">
+                      {tanggalAsli(row) || <span className="text-ink-muted">-</span>}
+                    </td>
                     <td className="table-cell px-4">{row.nama_supplier}</td>
                     <td className="table-cell px-4 text-ink-muted">{row.id_produk}</td>
                     <td className="table-cell px-4 font-semibold text-ink-main">
@@ -459,27 +509,44 @@ export default function StockInView() {
             </p>
           </div>
 
-          <Field label="Supplier" required>
-            <SearchableSelect
-              value={formEdit.nama_supplier}
-              onChange={(val) => setFormEdit({ ...formEdit, nama_supplier: val })}
-              options={opsiSupplierEdit}
-              placeholder="Pilih supplier"
-              searchPlaceholder="Cari nama supplier…"
-            />
-          </Field>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Tgl Pencatatan / Masuk" required htmlFor="edit-stok-masuk-tanggal">
-              <input
-                id="edit-stok-masuk-tanggal"
-                type="date"
-                value={formEdit.tanggal_pencatatan}
-                onChange={(e) => setFormEdit({ ...formEdit, tanggal_pencatatan: e.target.value })}
-                className="form-input"
-                required
+          {formEdit.tanpa_invoice ? (
+            <div className="rounded-md border border-white/[0.08] bg-white/[0.04] px-4 py-3">
+              <p className="text-caption text-ink-muted">
+                Data awal dari dataset: supplier dan tanggal masuk belum tercatat dan tidak dapat
+                diisi dari sini. Jumlah, harga beli, dan tanggal kedaluwarsa tetap bisa diubah.
+              </p>
+            </div>
+          ) : (
+            <Field label="Supplier" required>
+              <SearchableSelect
+                value={formEdit.nama_supplier}
+                onChange={(val) => setFormEdit({ ...formEdit, nama_supplier: val })}
+                options={opsiSupplierEdit}
+                placeholder="Pilih supplier"
+                searchPlaceholder="Cari nama supplier…"
               />
             </Field>
+          )}
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {!formEdit.tanpa_invoice ? (
+              <Field
+                label="Tgl Pencatatan / Masuk"
+                required
+                htmlFor="edit-stok-masuk-tanggal"
+                hint={`Maksimal hari ini (${hariIni})`}
+              >
+                <input
+                  id="edit-stok-masuk-tanggal"
+                  type="date"
+                  max={hariIni}
+                  value={formEdit.tanggal_pencatatan}
+                  onChange={(e) => setFormEdit({ ...formEdit, tanggal_pencatatan: e.target.value })}
+                  className="form-input"
+                  required
+                />
+              </Field>
+            ) : null}
             <Field label="Tgl Kedaluwarsa" htmlFor="edit-stok-masuk-exp">
               <input
                 id="edit-stok-masuk-exp"
@@ -545,7 +612,8 @@ export default function StockInView() {
       >
         <p className="text-body text-ink-secondary">
           Hapus catatan stok masuk <span className="font-semibold text-ink-main">{formEdit.nama_produk}</span> (+
-          {formEdit.jumlah_masuk} {formEdit.satuan}, {formEdit.tanggal_pencatatan})? Stok produk akan berkurang
+          {formEdit.jumlah_masuk} {formEdit.satuan}
+          {formEdit.tanggal_pencatatan ? `, ${formEdit.tanggal_pencatatan}` : ''})? Stok produk akan berkurang
           sebesar jumlah tersebut.
         </p>
       </Modal>

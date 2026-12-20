@@ -105,11 +105,12 @@ function buatFormAwal(prefill = null, products = [], suppliers = []) {
     (supNameRaw
       ? suppliers.find((s) => String(s.nama_supplier || '').trim().toLowerCase() === supNameRaw)
       : null);
+  const prefillTanggal = normalisasiTanggal(prefill?.tanggal_pencatatan);
 
   return {
     supplier_id: matchedSup ? String(matchedSup.id) : '',
     nama_supplier: matchedSup ? matchedSup.nama_supplier : prefill?.nama_supplier || '',
-    tanggal_pencatatan: normalisasiTanggal(prefill?.tanggal_pencatatan) || today,
+    tanggal_pencatatan: prefillTanggal && prefillTanggal <= today ? prefillTanggal : today,
     foto_bukti: '',
     foto_nama: '',
     items: [buatItemProduk(prefill, products)],
@@ -246,8 +247,10 @@ export default function StockInModal({
   const [scanStatus, setScanStatus] = useState('');
   const [scanWarning, setScanWarning] = useState('');
   const [ocrSupplierHint, setOcrSupplierHint] = useState('');
+  const [ocrTanggalHint, setOcrTanggalHint] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const hariIni = getTodayLocal();
 
   const wasOpenRef = useRef(false);
   const isMountedRef = useRef(true);
@@ -267,6 +270,7 @@ export default function StockInModal({
       setScanStatus('');
       setScanWarning('');
       setOcrSupplierHint('');
+      setOcrTanggalHint('');
       setFormError('');
       setScanning(false);
     } else if (!open && wasOpenRef.current) {
@@ -352,6 +356,7 @@ export default function StockInModal({
     setScanStatus('');
     setScanWarning('');
     setOcrSupplierHint('');
+    setOcrTanggalHint('');
     setScanning(true);
 
     try {
@@ -388,12 +393,15 @@ export default function StockInModal({
       const tanggalNota = normalisasiTanggal(
         res?.tanggal_pencatatan || headerInfo?.tanggal_pencatatan
       );
+      const today = getTodayLocal();
+      const tanggalNotaValid = tanggalNota && tanggalNota <= today ? tanggalNota : '';
+      const tanggalNotaMasaDepan = tanggalNota && tanggalNota > today ? tanggalNota : '';
 
       setForm((prev) => ({
         ...prev,
         supplier_id: matchedSup ? String(matchedSup.id) : prev.supplier_id,
         nama_supplier: matchedSup ? matchedSup.nama_supplier : prev.nama_supplier,
-        tanggal_pencatatan: tanggalNota || prev.tanggal_pencatatan,
+        tanggal_pencatatan: tanggalNotaValid || prev.tanggal_pencatatan,
         foto_bukti: previewDataUrl,
         foto_nama: file.name,
         items: adaProdukCocok ? hasilItems : prev.items,
@@ -401,6 +409,9 @@ export default function StockInModal({
 
       if (!matchedSup && (namaSupRaw || supIdRaw)) {
         setOcrSupplierHint(namaSupRaw || `ID ${supIdRaw}`);
+      }
+      if (tanggalNotaMasaDepan) {
+        setOcrTanggalHint(tanggalNotaMasaDepan);
       }
 
       if (adaProdukCocok) {
@@ -428,6 +439,7 @@ export default function StockInModal({
       setScanStatus('');
       setScanWarning('');
       setOcrSupplierHint('');
+      setOcrTanggalHint('');
       setFormError(err?.message || 'Gagal membaca foto nota.');
     } finally {
       if (isMountedRef.current && requestId === scanRequestIdRef.current) {
@@ -447,6 +459,14 @@ export default function StockInModal({
     }
     if (!form.tanggal_pencatatan) {
       setFormError('Tanggal pencatatan wajib diisi.');
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(form.tanggal_pencatatan)) {
+      setFormError('Format tanggal pencatatan tidak valid.');
+      return;
+    }
+    if (form.tanggal_pencatatan > getTodayLocal()) {
+      setFormError('Tanggal masuk tidak boleh melebihi hari ini.');
       return;
     }
 
@@ -583,6 +603,7 @@ export default function StockInModal({
                   setScanStatus('');
                   setScanWarning('');
                   setOcrSupplierHint('');
+                  setOcrTanggalHint('');
                 }}
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-white/[0.08] hover:text-ink-main"
               >
@@ -713,13 +734,26 @@ export default function StockInModal({
                 searchPlaceholder="Cari nama supplier…"
               />
             </Field>
-            <Field label="Tgl Pencatatan / Masuk" required htmlFor="stok-masuk-tanggal">
+            <Field
+              label="Tgl Pencatatan / Masuk"
+              required
+              htmlFor="stok-masuk-tanggal"
+              hint={
+                ocrTanggalHint
+                  ? `Tanggal dari nota (${ocrTanggalHint}) melebihi hari ini — diabaikan, silakan periksa tanggal.`
+                  : `Maksimal hari ini (${hariIni})`
+              }
+            >
               <input
                 id="stok-masuk-tanggal"
                 type="date"
+                max={hariIni}
                 value={form.tanggal_pencatatan}
                 disabled={headerTerkunci}
-                onChange={(e) => setForm((prev) => ({ ...prev, tanggal_pencatatan: e.target.value }))}
+                onChange={(e) => {
+                  setOcrTanggalHint('');
+                  setForm((prev) => ({ ...prev, tanggal_pencatatan: e.target.value }));
+                }}
                 className="form-input disabled:cursor-not-allowed disabled:opacity-60"
                 required
               />
