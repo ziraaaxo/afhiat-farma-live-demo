@@ -5,8 +5,27 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Eye, EyeOff, Lock, User } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Lock, ShieldCheck, User, UserCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+
+const IS_STATIC_DEMO = import.meta.env.VITE_STATIC_DEMO === 'true';
+
+const DEMO_ACCOUNTS = [
+  {
+    username: 'ADM-01',
+    password: 'pengelola',
+    roleLabel: 'Pemilik / APJ',
+    name: 'apt. Siti Rahmawati',
+    icon: ShieldCheck,
+  },
+  {
+    username: 'STF-01',
+    password: 'staf',
+    roleLabel: 'Staf Pengelola',
+    name: 'Rian Hidayat',
+    icon: UserCheck,
+  },
+];
 
 const REST = { x: 162, y: 206 };
 const MAX_PULL = 56;
@@ -253,7 +272,7 @@ function PullCordLamp({ isOn, onToggle }) {
 
 export default function LoginView() {
   const { login } = useAuth();
-  const [isLampOn, setIsLampOn] = useState(false);
+  const [isLampOn, setIsLampOn] = useState(IS_STATIC_DEMO);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -262,6 +281,7 @@ export default function LoginView() {
   const [shaking, setShaking] = useState(false);
   const [errorSeq, setErrorSeq] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [quickLoadingUser, setQuickLoadingUser] = useState('');
   const usernameRef = useRef(null);
   const passwordRef = useRef(null);
   const shakeTimerRef = useRef(0);
@@ -285,6 +305,24 @@ export default function LoginView() {
   const handleToggleLamp = useCallback(() => {
     setIsLampOn((prev) => !prev);
   }, []);
+
+  const handleQuickLogin = async (account) => {
+    setError('');
+    setFieldErrors({ username: '', password: '' });
+    setUsername(account.username);
+    setPassword(account.password);
+    setLoading(true);
+    setQuickLoadingUser(account.username);
+    try {
+      await login(account.username, account.password);
+    } catch (err) {
+      setError(err.message || 'Gagal masuk ke akun demo.');
+      triggerShake();
+    } finally {
+      setLoading(false);
+      setQuickLoadingUser('');
+    }
+  };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -373,6 +411,11 @@ export default function LoginView() {
               </span>
             </div>
             <h1 className="mt-1 text-h2 font-bold text-ink-main">Masuk ke Dasbor</h1>
+            {IS_STATIC_DEMO ? (
+              <span className="mt-0.5 inline-flex items-center rounded-pill border border-amber-300/25 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-amber-200">
+                Mode Demo Portofolio · Data Lokal
+              </span>
+            ) : null}
           </div>
 
           <form className="mt-6 space-y-4" onSubmit={handleSubmit} noValidate>
@@ -472,13 +515,55 @@ export default function LoginView() {
               tabIndex={isLampOn ? 0 : -1}
               className="btn-primary w-full"
             >
-              {loading ? 'Memproses…' : 'Masuk ke Sistem'}
+              {loading && !quickLoadingUser ? 'Memproses…' : 'Masuk ke Sistem'}
               <ArrowRight size={16} strokeWidth={1.5} />
             </button>
 
-            <p className="pt-1 text-center text-caption text-ink-muted">
-              Akun tersedia: ADM-01 atau STF-01
-            </p>
+            {IS_STATIC_DEMO ? (
+              <div className="pt-2">
+                <div className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+                  <span className="h-px flex-1 bg-white/[0.10]" />
+                  <span>atau akses langsung</span>
+                  <span className="h-px flex-1 bg-white/[0.10]" />
+                </div>
+
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {DEMO_ACCOUNTS.map((account) => {
+                    const Icon = account.icon;
+                    const isBusy = quickLoadingUser === account.username;
+                    return (
+                      <button
+                        key={account.username}
+                        type="button"
+                        disabled={loading || !isLampOn}
+                        tabIndex={isLampOn ? 0 : -1}
+                        onClick={() => handleQuickLogin(account)}
+                        className="flex min-h-[44px] items-center gap-2.5 rounded-md border border-white/[0.12] bg-white/[0.06] px-3 py-2 text-left transition-colors duration-fast hover:border-amber-300/40 hover:bg-white/[0.10] disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <Icon size={16} strokeWidth={1.5} className="shrink-0 text-amber-300" aria-hidden="true" />
+                        <span className="min-w-0 flex-1 leading-tight">
+                          <span className="block truncate text-[13px] font-semibold text-ink-main">
+                            {isBusy ? 'Memproses…' : account.username}
+                          </span>
+                          <span className="block truncate text-[11px] text-ink-muted">
+                            {account.roleLabel}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <p className="mt-3 text-center text-caption text-ink-muted">
+                  Password manual: <code className="text-ink-secondary">pengelola</code> (ADM-01) ·{' '}
+                  <code className="text-ink-secondary">staf</code> (STF-01)
+                </p>
+              </div>
+            ) : (
+              <p className="pt-1 text-center text-caption text-ink-muted">
+                Akun tersedia: ADM-01 atau STF-01
+              </p>
+            )}
           </form>
         </section>
       </div>
